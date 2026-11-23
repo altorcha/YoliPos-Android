@@ -18,16 +18,20 @@ data class ElementoPedidoActual(
     val modificadoresTexto: String = ""
 )
 
-
 class PuntoDeVentaViewModel(
     private val repositorioYoliPOS: RepositorioYoliPOS
 ) : ViewModel() {
+
+    private var listaCompletaCacheada: List<Producto> = emptyList()
 
     private val _listaDeProductosDisponibles = MutableStateFlow<List<Producto>>(emptyList())
     val listaDeProductosDisponibles: StateFlow<List<Producto>> = _listaDeProductosDisponibles.asStateFlow()
 
     private val _categoriaSeleccionada = mutableStateOf("Todas")
     val categoriaSeleccionada: State<String> = _categoriaSeleccionada
+
+    private val _textoBusquedaProducto = mutableStateOf("")
+    val textoBusquedaProducto: State<String> = _textoBusquedaProducto
 
     private val _listaDeElementosEnPedido = MutableStateFlow<List<ElementoPedidoActual>>(emptyList())
     val listaDeElementosEnPedido: StateFlow<List<ElementoPedidoActual>> = _listaDeElementosEnPedido.asStateFlow()
@@ -47,22 +51,55 @@ class PuntoDeVentaViewModel(
 
     fun cargarCatalogoDeProductos() {
         viewModelScope.launch {
-            val categoriaActual = _categoriaSeleccionada.value
-            val flujoProductos = if (categoriaActual == "Todas") {
-                repositorioYoliPOS.obtenerTodosLosProductos()
-            } else {
-                repositorioYoliPOS.obtenerProductosPorCategoria(categoriaActual)
+            repositorioYoliPOS.obtenerTodosLosProductos().collect { listaObtenida ->
+                listaCompletaCacheada = listaObtenida
+                aplicarFiltrosYOrdenamiento()
             }
+        }
+    }
 
-            flujoProductos.collect { listaObtenida ->
-                _listaDeProductosDisponibles.value = listaObtenida
+    /**
+     * Filtra por categoría y término de búsqueda, ordenando Tortas -> Acompañamientos -> Bebidas.
+     */
+    private fun aplicarFiltrosYOrdenamiento() {
+        val categoriaActual = _categoriaSeleccionada.value
+        val consultaBusqueda = _textoBusquedaProducto.value.trim().lowercase()
+
+        val productosFiltrados = listaCompletaCacheada
+            .filter { productoActual ->
+                val coincideCategoria = (categoriaActual == "Todas") ||
+                        productoActual.categoriaProducto.equals(categoriaActual, ignoreCase = true)
+                val coincideBusqueda = consultaBusqueda.isEmpty() ||
+                        productoActual.nombreProducto.lowercase().contains(consultaBusqueda)
+                coincideCategoria && coincideBusqueda
             }
+            .sortedWith(
+                compareBy(
+                    { productoActual -> obtenerPrioridadCategoria(productoActual.categoriaProducto) },
+                    { productoActual -> productoActual.nombreProducto }
+                )
+            )
+
+        _listaDeProductosDisponibles.value = productosFiltrados
+    }
+
+    private fun obtenerPrioridadCategoria(categoriaProducto: String): Int {
+        return when (categoriaProducto) {
+            "Tortas" -> 1
+            "Acompañamientos" -> 2
+            "Bebidas" -> 3
+            else -> 4
         }
     }
 
     fun cambiarCategoriaSeleccionada(nuevaCategoria: String) {
         _categoriaSeleccionada.value = nuevaCategoria
-        cargarCatalogoDeProductos()
+        aplicarFiltrosYOrdenamiento()
+    }
+
+    fun actualizarTextoBusquedaProducto(nuevoTextoBusqueda: String) {
+        _textoBusquedaProducto.value = nuevoTextoBusqueda
+        aplicarFiltrosYOrdenamiento()
     }
 
     fun agregarProductoAPedido(productoSeleccionado: Producto) {
@@ -120,7 +157,6 @@ class PuntoDeVentaViewModel(
     fun decrementarCantidadDeElemento(elementoADecrementar: ElementoPedidoActual) {
         decrementarProductoPorIdentificador(elementoADecrementar.producto.identificadorProducto)
     }
-
 
     fun eliminarElementoDePedido(elementoAEliminar: ElementoPedidoActual) {
         val listaActual = _listaDeElementosEnPedido.value.toMutableList()
@@ -205,45 +241,48 @@ class PuntoDeVentaViewModel(
         _metodoDePagoSeleccionado.value = "Efectivo"
     }
 
+    /**
+     * Precarga el menú inicial con los recursos locales de drawable si la tabla está vacía.
+     */
     fun precargarMenuInicialSiEstaVacio() {
         viewModelScope.launch {
-            if (_listaDeProductosDisponibles.value.isEmpty()) {
+            if (listaCompletaCacheada.isEmpty()) {
                 val menuInicial = listOf(
                     Producto(
                         nombreProducto = "Torta de Jamón",
                         precioProducto = 45.0,
                         categoriaProducto = "Tortas",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1553909489-cd47e0907980?w=500"
+                        rutaImagenProducto = "torta_jamon"
                     ),
                     Producto(
                         nombreProducto = "Torta Cubana",
                         precioProducto = 70.0,
                         categoriaProducto = "Tortas",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=500"
+                        rutaImagenProducto = "torta_cubana"
                     ),
                     Producto(
                         nombreProducto = "Torta de Milanesa",
                         precioProducto = 65.0,
                         categoriaProducto = "Tortas",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1619096252214-ef06c45683e3?w=500"
-                    ),
-                    Producto(
-                        nombreProducto = "Refresco de Cola 600ml",
-                        precioProducto = 25.0,
-                        categoriaProducto = "Bebidas",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500"
-                    ),
-                    Producto(
-                        nombreProducto = "Agua Horchata Natural",
-                        precioProducto = 30.0,
-                        categoriaProducto = "Bebidas",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=500"
+                        rutaImagenProducto = "torta_milanesa"
                     ),
                     Producto(
                         nombreProducto = "Papas a la Francesa",
                         precioProducto = 35.0,
                         categoriaProducto = "Acompañamientos",
-                        rutaImagenProducto = "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=500"
+                        rutaImagenProducto = "papas_francesa"
+                    ),
+                    Producto(
+                        nombreProducto = "Refresco de Cola 600ml",
+                        precioProducto = 25.0,
+                        categoriaProducto = "Bebidas",
+                        rutaImagenProducto = "refresco_cola"
+                    ),
+                    Producto(
+                        nombreProducto = "Agua Horchata Natural",
+                        precioProducto = 30.0,
+                        categoriaProducto = "Bebidas",
+                        rutaImagenProducto = "agua_horchata"
                     )
                 )
                 repositorioYoliPOS.insertarListaDeProductos(menuInicial)
