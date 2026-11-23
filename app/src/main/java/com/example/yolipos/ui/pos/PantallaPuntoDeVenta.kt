@@ -1,5 +1,6 @@
 package com.example.yolipos.ui.pos
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -31,10 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -331,25 +335,25 @@ fun PantallaPuntoDeVenta(
             }
         }
 
-        // Hoja inferior desplegable para revisar carrito, calculadora de cambio y confirmar
+        // Hoja inferior desplegable con cabecera y botón de confirmación fijos
         if (mostrarHojaDePedido) {
             ModalBottomSheet(
                 onDismissRequest = { mostrarHojaDePedido = false },
                 sheetState = estadoHojaInferior
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
+                    // Cabecera fija
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Detalle y Cobro de Comanda",
+                            text = "Detalle y Cobro",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -359,7 +363,8 @@ fun PantallaPuntoDeVenta(
                                 puntoDeVentaViewModel.limpiarFormularioDePedido()
                                 montoPagadoClienteInput = ""
                                 mostrarHojaDePedido = false
-                            }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -376,212 +381,235 @@ fun PantallaPuntoDeVenta(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(
-                            items = listaDeElementosEnPedido,
-                            key = { elementoActual -> elementoActual.producto.identificadorProducto }
-                        ) { elementoActual ->
-                            FilaElementoPedidoConModificadores(
-                                elementoPedido = elementoActual,
-                                opcionesModificadores = opcionesModificadoresDisponibles,
-                                alIncrementar = {
-                                    puntoDeVentaViewModel.incrementarCantidadDeElemento(elementoActual)
-                                },
-                                alDecrementar = {
-                                    puntoDeVentaViewModel.decrementarCantidadDeElemento(elementoActual)
-                                },
-                                alEliminarElementoCompleto = {
-                                    puntoDeVentaViewModel.eliminarElementoDePedido(elementoActual)
-                                },
-                                alActualizarModificadores = { textoModificadores ->
-                                    puntoDeVentaViewModel.actualizarModificadoresDeElemento(
-                                        elementoAEditar = elementoActual,
-                                        nuevosModificadores = textoModificadores
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                    OutlinedTextField(
-                        value = nombreDelClienteInput,
-                        onValueChange = { textoIngresado ->
-                            puntoDeVentaViewModel.actualizarNombreDelCliente(textoIngresado)
-                        },
-                        label = { Text("Nombre del cliente") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = "Origen del pedido:",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    GrupoChipsSeleccionUnica(
-                        listaDeOpcionesDisponibles = listaDeOrigenes,
-                        opcionSeleccionadaActual = origenDelPedidoSeleccionado,
-                        alSeleccionarNuevaOpcion = { nuevoOrigen ->
-                            puntoDeVentaViewModel.actualizarOrigenDelPedido(nuevoOrigen)
-                        }
-                    )
-
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Text(
-                        text = "Método de pago:",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    GrupoChipsSeleccionUnica(
-                        listaDeOpcionesDisponibles = listaDeMetodosDePago,
-                        opcionSeleccionadaActual = metodoDePagoSeleccionado,
-                        alSeleccionarNuevaOpcion = { nuevoMetodo ->
-                            puntoDeVentaViewModel.actualizarMetodoDePago(nuevoMetodo)
-                            if (nuevoMetodo != "Efectivo") {
-                                montoPagadoClienteInput = ""
+                    // Área central desplazable
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        // Lista compacta de productos en la orden
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (elementoActual in listaDeElementosEnPedido) {
+                                key(elementoActual.producto.identificadorProducto) {
+                                    FilaElementoPedidoConModificadores(
+                                        elementoPedido = elementoActual,
+                                        opcionesModificadores = opcionesModificadoresDisponibles,
+                                        alIncrementar = {
+                                            puntoDeVentaViewModel.incrementarCantidadDeElemento(elementoActual)
+                                        },
+                                        alDecrementar = {
+                                            puntoDeVentaViewModel.decrementarCantidadDeElemento(elementoActual)
+                                        },
+                                        alEliminarElementoCompleto = {
+                                            puntoDeVentaViewModel.eliminarElementoDePedido(elementoActual)
+                                        },
+                                        alActualizarModificadores = { textoModificadores ->
+                                            puntoDeVentaViewModel.actualizarModificadoresDeElemento(
+                                                elementoAEditar = elementoActual,
+                                                nuevosModificadores = textoModificadores
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
-                    )
 
-                    // Calculadora de cambio cuando se cobra en Efectivo
-                    if (metodoDePagoSeleccionado == "Efectivo") {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                        // Nombre del cliente
+                        OutlinedTextField(
+                            value = nombreDelClienteInput,
+                            onValueChange = { textoIngresado ->
+                                puntoDeVentaViewModel.actualizarNombreDelCliente(textoIngresado)
+                            },
+                            label = { Text("Nombre del cliente") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Card(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Calculadora de Cambio (Efectivo)",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = "Origen:",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                OutlinedTextField(
-                                    value = montoPagadoClienteInput,
-                                    onValueChange = { valorIngresado ->
-                                        montoPagadoClienteInput = valorIngresado
-                                    },
-                                    label = { Text("¿Con cuánto paga el cliente?") },
-                                    prefix = { Text("$") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.fillMaxWidth()
+                                GrupoChipsSeleccionUnica(
+                                    listaDeOpcionesDisponibles = listaDeOrigenes,
+                                    opcionSeleccionadaActual = origenDelPedidoSeleccionado,
+                                    alSeleccionarNuevaOpcion = { nuevoOrigen ->
+                                        puntoDeVentaViewModel.actualizarOrigenDelPedido(nuevoOrigen)
+                                    }
                                 )
+                            }
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pago:",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                GrupoChipsSeleccionUnica(
+                                    listaDeOpcionesDisponibles = listaDeMetodosDePago,
+                                    opcionSeleccionadaActual = metodoDePagoSeleccionado,
+                                    alSeleccionarNuevaOpcion = { nuevoMetodo ->
+                                        puntoDeVentaViewModel.actualizarMetodoDePago(nuevoMetodo)
+                                        if (nuevoMetodo != "Efectivo") {
+                                            montoPagadoClienteInput = ""
+                                        }
+                                    }
+                                )
+                            }
+                        }
 
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    item {
-                                        OutlinedButton(
-                                            onClick = {
-                                                montoPagadoClienteInput = String.format(
+                        // Calculadora de cambio cuando se cobra en Efectivo
+                        if (metodoDePagoSeleccionado == "Efectivo") {
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = "Calculadora de Cambio (Efectivo)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    OutlinedTextField(
+                                        value = montoPagadoClienteInput,
+                                        onValueChange = { valorIngresado ->
+                                            montoPagadoClienteInput = valorIngresado
+                                        },
+                                        label = { Text("¿Con cuánto paga el cliente?") },
+                                        prefix = { Text("$") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        item {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    montoPagadoClienteInput = String.format(
+                                                        Locale.US,
+                                                        "%.2f",
+                                                        montoTotalOrden
+                                                    )
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("Exacto", fontSize = 12.sp)
+                                            }
+                                        }
+                                        items(
+                                            items = denominacionesBilletes,
+                                            key = { billeteActual -> billeteActual }
+                                        ) { billeteActual ->
+                                            OutlinedButton(
+                                                onClick = {
+                                                    montoPagadoClienteInput = billeteActual.toString()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("$$billeteActual", fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+
+                                    if (montoPagadoClienteInput.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        if (diferenciaCambio >= 0.0) {
+                                            Text(
+                                                text = String.format(
                                                     Locale.US,
-                                                    "%.2f",
-                                                    montoTotalOrden
-                                                )
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("Exacto", fontSize = 12.sp)
+                                                    "Cambio a entregar: $%.2f",
+                                                    diferenciaCambio
+                                                ),
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF43A047)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = String.format(
+                                                    Locale.US,
+                                                    "Faltan: $%.2f",
+                                                    -diferenciaCambio
+                                                ),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
                                         }
-                                    }
-                                    items(
-                                        items = denominacionesBilletes,
-                                        key = { billeteActual -> billeteActual }
-                                    ) { billeteActual ->
-                                        OutlinedButton(
-                                            onClick = {
-                                                montoPagadoClienteInput = billeteActual.toString()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("$$billeteActual", fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-
-                                if (montoPagadoClienteInput.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    if (diferenciaCambio >= 0.0) {
-                                        Text(
-                                            text = String.format(
-                                                Locale.US,
-                                                "Cambio a entregar: $%.2f",
-                                                diferenciaCambio
-                                            ),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF43A047)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = String.format(
-                                                Locale.US,
-                                                "Faltan: $%.2f",
-                                                -diferenciaCambio
-                                            ),
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
                                     }
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Button(
-                        onClick = {
-                            puntoDeVentaViewModel.confirmarYGuardarComanda(
-                                alFinalizarExitosamente = {
-                                    mostrarHojaDePedido = false
-                                    montoPagadoClienteInput = ""
-                                    alConfirmarComandaExitosa()
-                                }
-                            )
-                        },
-                        enabled = listaDeElementosEnPedido.isNotEmpty(),
-                        shape = RoundedCornerShape(12.dp),
+                    // Pie fijo con botón de confirmación siempre visible
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
-                        Text(
-                            text = String.format(
-                                Locale.US,
-                                "Confirmar Comanda • $%.2f",
-                                montoTotalOrden
-                            ),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Button(
+                            onClick = {
+                                puntoDeVentaViewModel.confirmarYGuardarComanda(
+                                    alFinalizarExitosamente = {
+                                        mostrarHojaDePedido = false
+                                        montoPagadoClienteInput = ""
+                                        alConfirmarComandaExitosa()
+                                    }
+                                )
+                            },
+                            enabled = listaDeElementosEnPedido.isNotEmpty(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Confirmar Comanda • $%.2f",
+                                    montoTotalOrden
+                                ),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
@@ -750,6 +778,8 @@ fun FilaElementoPedidoConModificadores(
     alActualizarModificadores: (String) -> Unit,
     modificadorVisual: Modifier = Modifier
 ) {
+    var mostrarPanelModificadores by remember { mutableStateOf(false) }
+
     val listaModificadoresActivos = if (elementoPedido.modificadoresTexto.isBlank()) {
         emptyList()
     } else {
@@ -757,13 +787,15 @@ fun FilaElementoPedidoConModificadores(
     }
 
     Card(
-        modifier = modificadorVisual.fillMaxWidth(),
+        modifier = modificadorVisual
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -784,6 +816,18 @@ fun FilaElementoPedidoConModificadores(
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    // Resumen discreto de ingredientes modificados cuando el panel está cerrado
+                    if (!mostrarPanelModificadores && elementoPedido.modificadoresTexto.isNotBlank()) {
+                        Text(
+                            text = elementoPedido.modificadoresTexto,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 StepperCantidad(
@@ -793,31 +837,75 @@ fun FilaElementoPedidoConModificadores(
                 )
 
                 IconButton(
-                    onClick = { alEliminarElementoCompleto() }
+                    onClick = { alEliminarElementoCompleto() },
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Eliminar platillo de la orden",
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
+            // Botón compacto para desplegar u ocultar los modificadores en Tortas
             if (elementoPedido.producto.categoriaProducto == "Tortas") {
-                Spacer(modifier = Modifier.height(6.dp))
-                GrupoChipsSeleccionMultiple(
-                    listaDeOpcionesDisponibles = opcionesModificadores,
-                    listaDeOpcionesSeleccionadas = listaModificadoresActivos,
-                    alCambiarSeleccionDeOpcion = { opcionPulsada ->
-                        val listaActualizada = listaModificadoresActivos.toMutableList()
-                        if (listaActualizada.contains(opcionPulsada)) {
-                            listaActualizada.remove(opcionPulsada)
+                Row(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { mostrarPanelModificadores = !mostrarPanelModificadores }
+                        .padding(vertical = 2.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (mostrarPanelModificadores) {
+                            "Ocultar ingredientes"
+                        } else if (listaModificadoresActivos.isEmpty()) {
+                            "Personalizar ingredientes"
                         } else {
-                            listaActualizada.add(opcionPulsada)
+                            "Editar ingredientes (${listaModificadoresActivos.size})"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = if (mostrarPanelModificadores) {
+                            Icons.Default.ExpandLess
+                        } else {
+                            Icons.Default.ExpandMore
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                if (mostrarPanelModificadores) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    GrupoChipsSeleccionMultiple(
+                        listaDeOpcionesDisponibles = opcionesModificadores,
+                        listaDeOpcionesSeleccionadas = listaModificadoresActivos,
+                        alCambiarSeleccionDeOpcion = { opcionPulsada ->
+                            val listaActualizada = listaModificadoresActivos.toMutableList()
+                            if (listaActualizada.contains(opcionPulsada)) {
+                                listaActualizada.remove(opcionPulsada)
+                            } else {
+                                listaActualizada.add(opcionPulsada)
+                            }
+                            alActualizarModificadores(listaActualizada.joinToString(", "))
                         }
-                        alActualizarModificadores(listaActualizada.joinToString(", "))
-                    }
-                )
+                    )
+                }
             }
         }
     }
