@@ -200,7 +200,7 @@ class PuntoDeVentaViewModel(
         return sumaAcumulada
     }
 
-    fun confirmarYGuardarComanda(alFinalizarExitosamente: () -> Unit) {
+    fun confirmarYGuardarComanda(alFinalizarExitosamente: (Comanda) -> Unit) {
         if (_listaDeElementosEnPedido.value.isEmpty()) return
 
         val resumenDetallesConstruido = StringBuilder()
@@ -230,7 +230,7 @@ class PuntoDeVentaViewModel(
         viewModelScope.launch {
             repositorioYoliPOS.insertarComanda(nuevaComanda)
             limpiarFormularioDePedido()
-            alFinalizarExitosamente()
+            alFinalizarExitosamente(nuevaComanda)
         }
     }
 
