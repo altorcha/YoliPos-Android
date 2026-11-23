@@ -14,23 +14,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.yolipos.model.Comanda
-
-//componente visual que muestra una comanda en el tablero de cocina
+import java.util.Locale
 
 @Composable
 fun TarjetaComanda(
@@ -39,17 +38,25 @@ fun TarjetaComanda(
     alEliminarComanda: (Comanda) -> Unit,
     modificadorVisual: Modifier = Modifier
 ) {
-    val colorContenedorEstado = when (comanda.estadoComanda) {
-        "Pendiente" -> Color(0xFFFFEBEE) // Rojo suave
-        "En preparación" -> Color(0xFFFFF8E1) // Amarillo suave
-        "Listo" -> Color(0xFFE8F5E9) // Verde suave
-        else -> MaterialTheme.colorScheme.surfaceVariant
+    val colorBotonEstado = when (comanda.estadoComanda) {
+        "Pendiente" -> Color(0xFFE53935)      // Rojo intenso
+        "En preparación" -> Color(0xFFFB8C00) // Naranja ámbar
+        "Listo" -> Color(0xFF43A047)          // Verde esmeralda
+        else -> Color(0xFF757575)             // Gris neutro para Entregado
     }
-    val colorTextoEstado = when (comanda.estadoComanda) {
-        "Pendiente" -> Color(0xFFC62828)
-        "En preparación" -> Color(0xFFF57F17)
-        "Listo" -> Color(0xFF2E7D32)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+
+    val colorFondoEtiqueta = when (comanda.estadoComanda) {
+        "Pendiente" -> Color(0xFFFFCDD2)
+        "En preparación" -> Color(0xFFFFE0B2)
+        "Listo" -> Color(0xFFC8E6C9)
+        else -> Color(0xFFE0E0E0)
+    }
+
+    val colorTextoEtiqueta = when (comanda.estadoComanda) {
+        "Pendiente" -> Color(0xFFB71C1C)
+        "En preparación" -> Color(0xFFE65100)
+        "Listo" -> Color(0xFF1B5E20)
+        else -> Color(0xFF212121)
     }
 
     val textoSiguienteEstado = when (comanda.estadoComanda) {
@@ -62,29 +69,48 @@ fun TarjetaComanda(
     Card(
         modifier = modificadorVisual.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = colorContenedorEstado),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
-            //encabezado cliente y origen
+            // Encabezado: Cliente, Etiqueta de Estado y Botón Eliminar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = comanda.nombreCliente,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Origen: ${comanda.origenPedido} | Pago: ${comanda.metodoDePago}",
-                        fontSize = 14.sp,
+                        text = "${comanda.origenPedido} • ${comanda.metodoDePago}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = colorFondoEtiqueta
+                ) {
+                    Text(
+                        text = comanda.estadoComanda.uppercase(Locale.getDefault()),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colorTextoEtiqueta,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
 
@@ -98,61 +124,64 @@ fun TarjetaComanda(
                     )
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
 
-        // Estado visual destacado
-        Text(
-            text = "Estado: ${comanda.estadoComanda}",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = colorTextoEstado
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Detalles de la orden e ingredientes modificados
-        Text(
-            text = "Platillos y modificaciones:",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = comanda.detallesEspecificos.ifBlank { "Sin detalles adicionales" },
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Pie de tarjeta: Total gastado y Botón de avance de estado
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Total: $${comanda.montoTotal}",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            if (comanda.estadoComanda != "Entregado") {
-                Button(
-                    onClick = {
-                        val nuevoEstado = when (comanda.estadoComanda) {
-                            "Pendiente" -> "En preparación"
-                            "En preparación" -> "Listo"
-                            "Listo" -> "Entregado"
-                            else -> "Entregado"
-                        }
-                        alCambiarEstadoComanda(nuevoEstado)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = colorTextoEstado)
-                ) {
-                    Text(text = textoSiguienteEstado, color = Color.White)
+            // Detalle de platillos
+            Text(
+                text = "Platillos:",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = comanda.detallesEspecificos.ifBlank { "Sin detalles adicionales" },
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Pie de tarjeta: Total y Acción
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = String.format(Locale.US, "Total: $%.2f", comanda.montoTotal),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                if (comanda.estadoComanda != "Entregado") {
+                    Button(
+                        onClick = {
+                            val nuevoEstado = when (comanda.estadoComanda) {
+                                "Pendiente" -> "En preparación"
+                                "En preparación" -> "Listo"
+                                "Listo" -> "Entregado"
+                                else -> "Entregado"
+                            }
+                            alCambiarEstadoComanda(nuevoEstado)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colorBotonEstado,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = textoSiguienteEstado,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

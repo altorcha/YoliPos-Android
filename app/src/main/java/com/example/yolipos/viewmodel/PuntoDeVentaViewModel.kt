@@ -12,46 +12,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-//clase que es como un carrito, que tiene el prodcuto y las catnidades
 data class ElementoPedidoActual(
     val producto: Producto,
     val cantidadSolicitada: Int = 1,
     val modificadoresTexto: String = ""
 )
 
-//viewmodel que es la logica del punto de venta
-//el catalogo de productos, el carrito de compras y la creacion de comanda
+
 class PuntoDeVentaViewModel(
     private val repositorioYoliPOS: RepositorioYoliPOS
-): ViewModel() {
-    // Lista completa de productos disponibles obtenida del catálogo
+) : ViewModel() {
+
     private val _listaDeProductosDisponibles = MutableStateFlow<List<Producto>>(emptyList())
     val listaDeProductosDisponibles: StateFlow<List<Producto>> = _listaDeProductosDisponibles.asStateFlow()
 
-    // Categoría seleccionada para filtrar en la cuadrícula de mostrador (ej. "Todas", "Tortas", "Bebidas")
     private val _categoriaSeleccionada = mutableStateOf("Todas")
     val categoriaSeleccionada: State<String> = _categoriaSeleccionada
 
-    // Lista de elementos añadidos a la comanda actual en preparación
     private val _listaDeElementosEnPedido = MutableStateFlow<List<ElementoPedidoActual>>(emptyList())
     val listaDeElementosEnPedido: StateFlow<List<ElementoPedidoActual>> = _listaDeElementosEnPedido.asStateFlow()
 
-    // Nombre del cliente para la orden actual
     private val _nombreDelClienteInput = mutableStateOf("")
     val nombreDelClienteInput: State<String> = _nombreDelClienteInput
 
-    // Origen seleccionado para la orden ("Mostrador" o "WhatsApp")
     private val _origenDelPedidoSeleccionado = mutableStateOf("Mostrador")
     val origenDelPedidoSeleccionado: State<String> = _origenDelPedidoSeleccionado
 
-    // Metodo de pago seleccionado ("Efectivo" o "Transferencia")
     private val _metodoDePagoSeleccionado = mutableStateOf("Efectivo")
     val metodoDePagoSeleccionado: State<String> = _metodoDePagoSeleccionado
 
     init {
         cargarCatalogoDeProductos()
     }
-    //cargar el catalogo
+
     fun cargarCatalogoDeProductos() {
         viewModelScope.launch {
             val categoriaActual = _categoriaSeleccionada.value
@@ -66,12 +59,12 @@ class PuntoDeVentaViewModel(
             }
         }
     }
-    //cambiar la categoria de productos
+
     fun cambiarCategoriaSeleccionada(nuevaCategoria: String) {
         _categoriaSeleccionada.value = nuevaCategoria
         cargarCatalogoDeProductos()
     }
-    //agregar un producto a un pedido o agregar cantidad extra
+
     fun agregarProductoAPedido(productoSeleccionado: Producto) {
         val listaActual = _listaDeElementosEnPedido.value.toMutableList()
         val indiceExistente = listaActual.indexOfFirst { elementoActual ->
@@ -89,26 +82,11 @@ class PuntoDeVentaViewModel(
 
         _listaDeElementosEnPedido.value = listaActual
     }
-    //agregar algun prodcuto a un pedido en preparacion
-    fun incrementarCantidadDeElemento(elementoAIncrementar: ElementoPedidoActual) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == elementoAIncrementar.producto.identificadorProducto
-        }
 
-        if (indiceEncontrado != -1) {
-            val elementoEncontrado = listaActual[indiceEncontrado]
-            listaActual[indiceEncontrado] = elementoEncontrado.copy(
-                cantidadSolicitada = elementoEncontrado.cantidadSolicitada + 1
-            )
-            _listaDeElementosEnPedido.value = listaActual
-        }
-    }
-    //quitar algun producto de un pedido
-    fun decrementarCantidadDeElemento(elementoADecrementar: ElementoPedidoActual) {
+    fun decrementarProductoPorIdentificador(identificadorProducto: Long) {
         val listaActual = _listaDeElementosEnPedido.value.toMutableList()
         val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == elementoADecrementar.producto.identificadorProducto
+            elementoActual.producto.identificadorProducto == identificadorProducto
         }
 
         if (indiceEncontrado != -1) {
@@ -123,7 +101,35 @@ class PuntoDeVentaViewModel(
             _listaDeElementosEnPedido.value = listaActual
         }
     }
-    //agregar o quitar ingredientes a un pedido
+
+    fun incrementarCantidadDeElemento(elementoAIncrementar: ElementoPedidoActual) {
+        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
+        val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
+            elementoActual.producto.identificadorProducto == elementoAIncrementar.producto.identificadorProducto
+        }
+
+        if (indiceEncontrado != -1) {
+            val elementoEncontrado = listaActual[indiceEncontrado]
+            listaActual[indiceEncontrado] = elementoEncontrado.copy(
+                cantidadSolicitada = elementoEncontrado.cantidadSolicitada + 1
+            )
+            _listaDeElementosEnPedido.value = listaActual
+        }
+    }
+
+    fun decrementarCantidadDeElemento(elementoADecrementar: ElementoPedidoActual) {
+        decrementarProductoPorIdentificador(elementoADecrementar.producto.identificadorProducto)
+    }
+
+
+    fun eliminarElementoDePedido(elementoAEliminar: ElementoPedidoActual) {
+        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
+        listaActual.removeAll { elementoActual ->
+            elementoActual.producto.identificadorProducto == elementoAEliminar.producto.identificadorProducto
+        }
+        _listaDeElementosEnPedido.value = listaActual
+    }
+
     fun actualizarModificadoresDeElemento(elementoAEditar: ElementoPedidoActual, nuevosModificadores: String) {
         val listaActual = _listaDeElementosEnPedido.value.toMutableList()
         val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
@@ -142,13 +148,10 @@ class PuntoDeVentaViewModel(
         _nombreDelClienteInput.value = nuevoNombre
     }
 
-
-    //Cambiar de donde se hizo el pedido (Mostrador o WhatsApp).
     fun actualizarOrigenDelPedido(nuevoOrigen: String) {
         _origenDelPedidoSeleccionado.value = nuevoOrigen
     }
 
-    //cambiar el metodo de pago
     fun actualizarMetodoDePago(nuevoMetodo: String) {
         _metodoDePagoSeleccionado.value = nuevoMetodo
     }
@@ -161,7 +164,6 @@ class PuntoDeVentaViewModel(
         return sumaAcumulada
     }
 
-    //guardar comanda en BD
     fun confirmarYGuardarComanda(alFinalizarExitosamente: () -> Unit) {
         if (_listaDeElementosEnPedido.value.isEmpty()) return
 
@@ -196,7 +198,6 @@ class PuntoDeVentaViewModel(
         }
     }
 
-    //reiniica la pantalla donde se ingresan los datos del pedido
     fun limpiarFormularioDePedido() {
         _listaDeElementosEnPedido.value = emptyList()
         _nombreDelClienteInput.value = ""
@@ -204,17 +205,46 @@ class PuntoDeVentaViewModel(
         _metodoDePagoSeleccionado.value = "Efectivo"
     }
 
-    //muestra el menu inciial
     fun precargarMenuInicialSiEstaVacio() {
         viewModelScope.launch {
             if (_listaDeProductosDisponibles.value.isEmpty()) {
                 val menuInicial = listOf(
-                    Producto(nombreProducto = "Torta de Jamón", precioProducto = 45.0, categoriaProducto = "Tortas", rutaImagenProducto = "https://picsum.photos/id/1080/400/400"),
-                    Producto(nombreProducto = "Torta Cubana", precioProducto = 70.0, categoriaProducto = "Tortas", rutaImagenProducto = "https://picsum.photos/id/1025/400/400"),
-                    Producto(nombreProducto = "Torta de Milanesa", precioProducto = 65.0, categoriaProducto = "Tortas", rutaImagenProducto = "https://picsum.photos/id/1062/400/400"),
-                    Producto(nombreProducto = "Refresco de Cola 600ml", precioProducto = 25.0, categoriaProducto = "Bebidas", rutaImagenProducto = "https://picsum.photos/id/1060/400/400"),
-                    Producto(nombreProducto = "Agua Horchata Natural", precioProducto = 30.0, categoriaProducto = "Bebidas", rutaImagenProducto = "https://picsum.photos/id/1084/400/400"),
-                    Producto(nombreProducto = "Papas a la Francesa", precioProducto = 35.0, categoriaProducto = "Acompañamientos", rutaImagenProducto = "https://picsum.photos/id/1082/400/400")
+                    Producto(
+                        nombreProducto = "Torta de Jamón",
+                        precioProducto = 45.0,
+                        categoriaProducto = "Tortas",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1553909489-cd47e0907980?w=500"
+                    ),
+                    Producto(
+                        nombreProducto = "Torta Cubana",
+                        precioProducto = 70.0,
+                        categoriaProducto = "Tortas",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=500"
+                    ),
+                    Producto(
+                        nombreProducto = "Torta de Milanesa",
+                        precioProducto = 65.0,
+                        categoriaProducto = "Tortas",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1619096252214-ef06c45683e3?w=500"
+                    ),
+                    Producto(
+                        nombreProducto = "Refresco de Cola 600ml",
+                        precioProducto = 25.0,
+                        categoriaProducto = "Bebidas",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500"
+                    ),
+                    Producto(
+                        nombreProducto = "Agua Horchata Natural",
+                        precioProducto = 30.0,
+                        categoriaProducto = "Bebidas",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1541658016709-82535e94bc69?w=500"
+                    ),
+                    Producto(
+                        nombreProducto = "Papas a la Francesa",
+                        precioProducto = 35.0,
+                        categoriaProducto = "Acompañamientos",
+                        rutaImagenProducto = "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=500"
+                    )
                 )
                 repositorioYoliPOS.insertarListaDeProductos(menuInicial)
             }

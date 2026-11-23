@@ -1,6 +1,5 @@
 package com.example.yolipos.ui.cashclosing
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,9 +44,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.yolipos.model.Comanda
 import com.example.yolipos.viewmodel.CierreDeCajaViewModel
+import java.util.Locale
 
- // Pantalla de resumen de ventas y cierre de caja que muestra el desglose
- // de ingresos por efectivo, transferencia y la administración del turno.
+/**
+ * Pantalla de resumen de ventas y cierre de caja que muestra el desglose
+ * de ingresos por efectivo, transferencia y la administración del turno.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaCierreDeCaja(
@@ -61,19 +67,33 @@ fun PantallaCierreDeCaja(
 
     var campoNombreCajeroInput by remember { mutableStateOf(nombreCajeroActual) }
 
+    LaunchedEffect(Unit) {
+        cierreDeCajaViewModel.consultarComandasDelDiaActual()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Arqueo y Cierre de Caja",
+                        text = "Cierre de Caja",
                         fontWeight = FontWeight.Bold
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                ),
+                actions = {
+                    IconButton(
+                        onClick = { cierreDeCajaViewModel.consultarComandasDelDiaActual() }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Actualizar corte de caja"
+                        )
+                    }
+                }
             )
         }
     ) { valoresDeRelleno ->
@@ -87,14 +107,16 @@ fun PantallaCierreDeCaja(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Estado del Turno Actual",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -103,11 +125,12 @@ fun PantallaCierreDeCaja(
                         Text(
                             text = "Cajero en Servicio: $nombreCajeroActual",
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Hora de Apertura: $horaAperturaTurno",
-                            fontSize = 14.sp,
+                            text = "Apertura: $horaAperturaTurno",
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -115,15 +138,23 @@ fun PantallaCierreDeCaja(
 
                         Button(
                             onClick = { cierreDeCajaViewModel.cerrarTurnoDeCaja() },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Cerrar Turno de Caja")
+                            Text(
+                                text = "Cerrar Turno de Caja",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     } else {
                         Text(
                             text = "La caja se encuentra cerrada.",
                             fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.error
                         )
 
@@ -142,7 +173,9 @@ fun PantallaCierreDeCaja(
                         Button(
                             onClick = {
                                 if (campoNombreCajeroInput.isNotBlank()) {
-                                    val horaActualFormateada = cierreDeCajaViewModel.formatearMilisegundosAFechaTexto(System.currentTimeMillis())
+                                    val horaActualFormateada = cierreDeCajaViewModel.formatearMilisegundosAFechaTexto(
+                                        System.currentTimeMillis()
+                                    )
                                     cierreDeCajaViewModel.abrirTurnoDeCaja(
                                         nombreDelCajero = campoNombreCajeroInput,
                                         horaActualTexto = horaActualFormateada
@@ -150,9 +183,13 @@ fun PantallaCierreDeCaja(
                                 }
                             },
                             enabled = campoNombreCajeroInput.isNotBlank(),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Abrir Nuevo Turno")
+                            Text(
+                                text = "Abrir Nuevo Turno",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -160,9 +197,9 @@ fun PantallaCierreDeCaja(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Tarjetas del resumen financiero
+            // Resumen de conciliación
             Text(
-                text = "Resumen de Conciliación",
+                text = "Resumen de Hoy",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -171,13 +208,13 @@ fun PantallaCierreDeCaja(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TarjetaMetricaFinanciera(
                     tituloMetrica = "Efectivo",
                     montoMetrica = totalEfectivoCalculado,
                     colorFondo = Color(0xFFE8F5E9),
-                    colorTexto = Color(0xFF2E7D32),
+                    colorTexto = Color(0xFF1B5E20),
                     modificadorVisual = Modifier.weight(1f)
                 )
 
@@ -185,12 +222,12 @@ fun PantallaCierreDeCaja(
                     tituloMetrica = "Transferencia",
                     montoMetrica = totalTransferenciaCalculado,
                     colorFondo = Color(0xFFE3F2FD),
-                    colorTexto = Color(0xFF1565C0),
+                    colorTexto = Color(0xFF0D47A1),
                     modificadorVisual = Modifier.weight(1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             TarjetaMetricaFinanciera(
                 tituloMetrica = "Total Ventas Registradas",
@@ -202,9 +239,9 @@ fun PantallaCierreDeCaja(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Lista de transacciones en el periodo
+            // Lista de transacciones del día
             Text(
-                text = "Historial de Comandas del Periodo (${listaDeComandasEnRango.size}):",
+                text = "Historial de Comandas del Día (${listaDeComandasEnRango.size}):",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -219,7 +256,7 @@ fun PantallaCierreDeCaja(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No se encontraron comandes registradas en este turno.",
+                        text = "No se encontraron comandas registradas hoy.",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -244,7 +281,6 @@ fun PantallaCierreDeCaja(
     }
 }
 
- // Componente interno que representa una tarjeta de métrica financiera rápida (Efectivo/Transferencia/Total).
 @Composable
 fun TarjetaMetricaFinanciera(
     tituloMetrica: String,
@@ -255,11 +291,11 @@ fun TarjetaMetricaFinanciera(
 ) {
     Card(
         modifier = modificadorVisual,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = colorFondo)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Text(
@@ -268,9 +304,10 @@ fun TarjetaMetricaFinanciera(
                 fontWeight = FontWeight.SemiBold,
                 color = colorTexto
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$${montoMetrica}",
-                fontSize = 18.sp,
+                text = String.format(Locale.US, "$%.2f", montoMetrica),
+                fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = colorTexto
             )
@@ -278,7 +315,6 @@ fun TarjetaMetricaFinanciera(
     }
 }
 
- //Componente que muestra una fila compacta de la comanda dentro de la lista de auditoría.
 @Composable
 fun FilaResumenComandaAuditoria(
     comanda: Comanda,
@@ -286,8 +322,10 @@ fun FilaResumenComandaAuditoria(
 ) {
     Card(
         modifier = modificadorVisual.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
     ) {
         Row(
             modifier = Modifier
@@ -298,18 +336,25 @@ fun FilaResumenComandaAuditoria(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${comanda.nombreCliente} (${comanda.origenPedido})",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    text = "${comanda.nombreCliente} • ${comanda.origenPedido}",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Pago: ${comanda.metodoDePago} | Estado: ${comanda.estadoComanda}",
+                    text = comanda.detallesEspecificos.ifBlank { "Sin detalles" },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = "${comanda.metodoDePago} • ${comanda.estadoComanda}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
             Text(
-                text = "$${comanda.montoTotal}",
+                text = String.format(Locale.US, "$%.2f", comanda.montoTotal),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary
@@ -330,14 +375,14 @@ fun PrevisualizacionPantallaCierreDeCaja() {
                 tituloMetrica = "Efectivo",
                 montoMetrica = 450.0,
                 colorFondo = Color(0xFFE8F5E9),
-                colorTexto = Color(0xFF2E7D32),
+                colorTexto = Color(0xFF1B5E20),
                 modificadorVisual = Modifier.weight(1f)
             )
             TarjetaMetricaFinanciera(
                 tituloMetrica = "Transferencia",
                 montoMetrica = 280.0,
                 colorFondo = Color(0xFFE3F2FD),
-                colorTexto = Color(0xFF1565C0),
+                colorTexto = Color(0xFF0D47A1),
                 modificadorVisual = Modifier.weight(1f)
             )
         }

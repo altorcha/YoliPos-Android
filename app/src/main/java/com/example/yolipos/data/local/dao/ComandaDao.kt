@@ -9,16 +9,16 @@ import androidx.room.Update
 import com.example.yolipos.data.local.entities.ComandaEntidad
 import kotlinx.coroutines.flow.Flow
 
-//DAO para los cruds y consultas de filtros en la tabla de comandas
 @Dao
-interface ComandaDao{
-    @Query("SELECT * FROM  tabla_comandas ORDER by fechaHoraRegistro DESC")
+interface ComandaDao {
+
+    @Query("SELECT * FROM tabla_comandas ORDER BY fechaHoraRegistro DESC")
     fun obtenerTodasLasComandas(): Flow<List<ComandaEntidad>>
 
     @Query("SELECT * FROM tabla_comandas WHERE estadoComanda = :estadoBuscado ORDER BY fechaHoraRegistro ASC")
     fun obtenerComandasPorEstado(estadoBuscado: String): Flow<List<ComandaEntidad>>
 
-    @Query("SELECT * FROM tabla_comandas WHERE fechaHoraRegistro BETWEEN :fechaInicio AND :fechaFin ORDER BY fechaHoraRegistro ASC")
+    @Query("SELECT * FROM tabla_comandas WHERE fechaHoraRegistro BETWEEN :fechaInicio AND :fechaFin ORDER BY fechaHoraRegistro DESC")
     fun obtenerComandasPorRangoDeFechas(fechaInicio: Long, fechaFin: Long): Flow<List<ComandaEntidad>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

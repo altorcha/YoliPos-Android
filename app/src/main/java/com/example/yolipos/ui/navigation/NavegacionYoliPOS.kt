@@ -27,7 +27,6 @@ import com.example.yolipos.viewmodel.CierreDeCajaViewModel
 import com.example.yolipos.viewmodel.ComandasViewModel
 import com.example.yolipos.viewmodel.PuntoDeVentaViewModel
 
- // Define los destinos de navegación disponibles dentro de la aplicación YoliPOS.
 
 sealed class DestinoNavegacion(
     val rutaNavegacion: String,
@@ -53,8 +52,6 @@ sealed class DestinoNavegacion(
     )
 }
 
- // Contenedor principal de navegación que integra la barra inferior NavigationBar
- // y el NavHost para la conmutación entre pantallas de la aplicación.
 @Composable
 fun NavegacionYoliPOS(
     comandasViewModel: ComandasViewModel,
@@ -72,6 +69,17 @@ fun NavegacionYoliPOS(
     val entradaNavegacionActual by controladorNavegacion.currentBackStackEntryAsState()
     val rutaSeleccionadaActual = entradaNavegacionActual?.destination?.route
 
+    // Función centralizada para cambiar entre pestañas sin apilar pantallas bloqueadas
+    val navegarAPestanaPrincipal: (String) -> Unit = { rutaDestino ->
+        controladorNavegacion.navigate(rutaDestino) {
+            popUpTo(controladorNavegacion.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -80,13 +88,7 @@ fun NavegacionYoliPOS(
                     NavigationBarItem(
                         selected = estaSeleccionadoElDestino,
                         onClick = {
-                            controladorNavegacion.navigate(destinoActual.rutaNavegacion) {
-                                popUpTo(controladorNavegacion.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navegarAPestanaPrincipal(destinoActual.rutaNavegacion)
                         },
                         icon = {
                             Icon(
@@ -111,7 +113,7 @@ fun NavegacionYoliPOS(
                 PantallaTableroComandas(
                     comandasViewModel = comandasViewModel,
                     alNavegarANuevaComanda = {
-                        controladorNavegacion.navigate(DestinoNavegacion.PuntoDeVenta.rutaNavegacion)
+                        navegarAPestanaPrincipal(DestinoNavegacion.PuntoDeVenta.rutaNavegacion)
                     }
                 )
             }
@@ -120,11 +122,10 @@ fun NavegacionYoliPOS(
                 PantallaPuntoDeVenta(
                     puntoDeVentaViewModel = puntoDeVentaViewModel,
                     alConfirmarComandaExitosa = {
-                        controladorNavegacion.navigate(DestinoNavegacion.TableroCocina.rutaNavegacion) {
-                            popUpTo(DestinoNavegacion.TableroCocina.rutaNavegacion) {
-                                inclusive = true
-                            }
-                        }
+                        navegarAPestanaPrincipal(DestinoNavegacion.TableroCocina.rutaNavegacion)
+                    },
+                    alRegresarACocina = {
+                        navegarAPestanaPrincipal(DestinoNavegacion.TableroCocina.rutaNavegacion)
                     }
                 )
             }
