@@ -27,13 +27,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.yolipos.model.Comanda
 import com.example.yolipos.ui.components.GrupoChipsSeleccionUnica
 import com.example.yolipos.ui.components.TarjetaComanda
+import com.example.yolipos.util.notificarEstadoComanda
 import com.example.yolipos.viewmodel.ComandasViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +46,7 @@ fun PantallaTableroComandas(
     val listaDeComandasActual by comandasViewModel.listaDeComandas.collectAsState()
     val filtroEstadoActual by comandasViewModel.filtroEstadoSeleccionado
     val estaCargandoInformacion by comandasViewModel.estaCargandoInformacion
+    val contextoActual = LocalContext.current
 
     val opcionesDeFiltro = listOf("Activos", "Pendiente", "En preparación", "Listo", "Entregados")
 
@@ -136,47 +137,21 @@ fun PantallaTableroComandas(
                                     identificadorComanda = comandaActual.identificadorComanda,
                                     nuevoEstadoOperativo = nuevoEstadoOperativo
                                 )
+                                notificarEstadoComanda(
+                                    context = contextoActual,
+                                    comanda = comandaActual.copy(estadoComanda = nuevoEstadoOperativo)
+                                )
                             },
                             alEliminarComanda = { comandaAEliminar ->
                                 comandasViewModel.eliminarComandaExistente(comandaAEliminar)
+                                notificarEstadoComanda(
+                                    context = contextoActual,
+                                    comanda = comandaAEliminar.copy(estadoComanda = "Entregado")
+                                )
                             }
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun PrevisualizacionContenidoTableroComandas() {
-    val listaEjemploComandas = listOf(
-        Comanda(
-            identificadorComanda = 1,
-            nombreCliente = "Edna",
-            origenPedido = "WhatsApp",
-            estadoComanda = "Pendiente",
-            metodoDePago = "Efectivo",
-            montoTotal = 130.0,
-            detallesEspecificos = "1x Torta Cubana (Sin cebolla); 1x Refresco de Cola 600ml; 1x Papas a la Francesa;"
-        )
-    )
-
-    Column(modifier = Modifier.padding(16.dp)) {
-        GrupoChipsSeleccionUnica(
-            listaDeOpcionesDisponibles = listOf("Activos", "Pendiente", "En preparación", "Listo", "Entregados"),
-            opcionSeleccionadaActual = "Activos",
-            alSeleccionarNuevaOpcion = {}
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(listaEjemploComandas) { comandaActual ->
-                TarjetaComanda(
-                    comanda = comandaActual,
-                    alCambiarEstadoComanda = {},
-                    alEliminarComanda = {}
-                )
             }
         }
     }

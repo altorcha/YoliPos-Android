@@ -1,4 +1,4 @@
-package com.example.yolipos.data.local
+package com.example.yolipos.data.local.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
