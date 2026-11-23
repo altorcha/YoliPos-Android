@@ -5,17 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,20 +36,18 @@ import com.example.yolipos.ui.components.GrupoChipsSeleccionUnica
 import com.example.yolipos.ui.components.TarjetaComanda
 import com.example.yolipos.viewmodel.ComandasViewModel
 
- // Pantalla principal de control de comandas para la cocina, desplegando
- // el listado dinámico de pedidos ordenados por estado y prioridad de atención.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaTableroComandas(
     comandasViewModel: ComandasViewModel,
-    alNavegarANuevaComanda: () -> Unit,
+    alNavegarANuevaComanda: () -> Unit = {},
     modificadorVisual: Modifier = Modifier
 ) {
     val listaDeComandasActual by comandasViewModel.listaDeComandas.collectAsState()
     val filtroEstadoActual by comandasViewModel.filtroEstadoSeleccionado
     val estaCargandoInformacion by comandasViewModel.estaCargandoInformacion
 
-    val opcionesDeFiltro = listOf("Todos", "Pendiente", "En preparación", "Listo")
+    val opcionesDeFiltro = listOf("Activos", "Pendiente", "En preparación", "Listo", "Entregados")
 
     Scaffold(
         topBar = {
@@ -61,6 +58,7 @@ fun PantallaTableroComandas(
                         fontWeight = FontWeight.Bold
                     )
                 },
+                windowInsets = WindowInsets(0.dp),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -76,27 +74,14 @@ fun PantallaTableroComandas(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { alNavegarANuevaComanda() },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Agregar nueva comanda desde mostrador"
-                )
-            }
         }
     ) { valoresDeRelleno ->
         Column(
             modifier = modificadorVisual
                 .fillMaxSize()
                 .padding(valoresDeRelleno)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            // Barra de filtrado por estado
             Text(
                 text = "Filtrar por estado:",
                 fontSize = 14.sp,
@@ -116,7 +101,6 @@ fun PantallaTableroComandas(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Indicador de carga o lista principal
             if (estaCargandoInformacion) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -130,7 +114,7 @@ fun PantallaTableroComandas(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No hay comandas registradas en este estado.",
+                        text = "No hay comandas en \"$filtroEstadoActual\".",
                         fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -139,7 +123,7 @@ fun PantallaTableroComandas(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(
                         items = listaDeComandasActual,
@@ -170,28 +154,19 @@ fun PrevisualizacionContenidoTableroComandas() {
     val listaEjemploComandas = listOf(
         Comanda(
             identificadorComanda = 1,
-            nombreCliente = "Alberto Torres",
+            nombreCliente = "Edna",
             origenPedido = "WhatsApp",
             estadoComanda = "Pendiente",
             metodoDePago = "Efectivo",
-            montoTotal = 95.0,
-            detallesEspecificos = "1x Torta Cubana (Sin mayonesa); 1x Refresco;"
-        ),
-        Comanda(
-            identificadorComanda = 2,
-            nombreCliente = "Erik Ortiz",
-            origenPedido = "Mostrador",
-            estadoComanda = "En preparación",
-            metodoDePago = "Transferencia",
-            montoTotal = 110.0,
-            detallesEspecificos = "2x Torta de Milanesa (Sin cebolla);"
+            montoTotal = 130.0,
+            detallesEspecificos = "1x Torta Cubana (Sin cebolla); 1x Refresco de Cola 600ml; 1x Papas a la Francesa;"
         )
     )
 
     Column(modifier = Modifier.padding(16.dp)) {
         GrupoChipsSeleccionUnica(
-            listaDeOpcionesDisponibles = listOf("Todos", "Pendiente", "En preparación", "Listo"),
-            opcionSeleccionadaActual = "Todos",
+            listaDeOpcionesDisponibles = listOf("Activos", "Pendiente", "En preparación", "Listo", "Entregados"),
+            opcionSeleccionadaActual = "Activos",
             alSeleccionarNuevaOpcion = {}
         )
         Spacer(modifier = Modifier.height(12.dp))
