@@ -85,6 +85,8 @@ import com.example.yolipos.ui.components.StepperCantidad
 import com.example.yolipos.viewmodel.ElementoPedidoActual
 import com.example.yolipos.viewmodel.PuntoDeVentaViewModel
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
+import com.example.yolipos.util.notificarEstadoComanda
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +103,7 @@ fun PantallaPuntoDeVenta(
     val nombreDelClienteInput by puntoDeVentaViewModel.nombreDelClienteInput
     val origenDelPedidoSeleccionado by puntoDeVentaViewModel.origenDelPedidoSeleccionado
     val metodoDePagoSeleccionado by puntoDeVentaViewModel.metodoDePagoSeleccionado
+    val contextoActual = LocalContext.current
 
     var mostrarHojaDePedido by remember { mutableStateOf(false) }
     var montoPagadoClienteInput by remember { mutableStateOf("") }
@@ -586,7 +589,8 @@ fun PantallaPuntoDeVenta(
                         Button(
                             onClick = {
                                 puntoDeVentaViewModel.confirmarYGuardarComanda(
-                                    alFinalizarExitosamente = {
+                                    alFinalizarExitosamente = { comandaCreada ->
+                                        notificarEstadoComanda(contextoActual, comandaCreada)
                                         mostrarHojaDePedido = false
                                         montoPagadoClienteInput = ""
                                         alConfirmarComandaExitosa()
