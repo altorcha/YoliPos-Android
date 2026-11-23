@@ -4,7 +4,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.yolipos.data.local.GestorPreferencias
+import com.example.yolipos.data.local.preferences.GestorPreferencias
 import com.example.yolipos.domain.RepositorioYoliPOS
 import com.example.yolipos.model.Comanda
 import kotlinx.coroutines.Job
@@ -16,6 +16,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
 
 class CierreDeCajaViewModel(
     private val repositorioYoliPOS: RepositorioYoliPOS,
@@ -25,11 +27,17 @@ class CierreDeCajaViewModel(
     private val _listaDeComandasEnRango = MutableStateFlow<List<Comanda>>(emptyList())
     val listaDeComandasEnRango: StateFlow<List<Comanda>> = _listaDeComandasEnRango.asStateFlow()
 
-    private val _fechaInicioMilisegundos = mutableStateOf(obtenerInicioDelDiaActual())
+    private val _fechaInicioMilisegundos = mutableStateOf(obtenerInicioDeDiaOffset(0))
     val fechaInicioMilisegundos: State<Long> = _fechaInicioMilisegundos
 
-    private val _fechaFinMilisegundos = mutableStateOf(obtenerFinDelDiaActual())
+    private val _fechaFinMilisegundos = mutableStateOf(obtenerFinDeDiaOffset(0))
     val fechaFinMilisegundos: State<Long> = _fechaFinMilisegundos
+
+    private val _filtroPeriodoSeleccionado = mutableStateOf("Hoy")
+    val filtroPeriodoSeleccionado: State<String> = _filtroPeriodoSeleccionado
+
+    private val _etiquetaFechaMostrada = mutableStateOf("Hoy")
+    val etiquetaFechaMostrada: State<String> = _etiquetaFechaMostrada
 
     private val _totalEfectivoCalculado = mutableStateOf(0.0)
     val totalEfectivoCalculado: State<Double> = _totalEfectivoCalculado
@@ -82,10 +90,54 @@ class CierreDeCajaViewModel(
         cargarPreferenciasDelTurno()
     }
 
-
     fun consultarComandasDelDiaActual() {
-        _fechaInicioMilisegundos.value = obtenerInicioDelDiaActual()
-        _fechaFinMilisegundos.value = obtenerFinDelDiaActual()
+        _filtroPeriodoSeleccionado.value = "Hoy"
+        _etiquetaFechaMostrada.value = "Hoy"
+        _fechaInicioMilisegundos.value = obtenerInicioDeDiaOffset(0)
+        _fechaFinMilisegundos.value = obtenerFinDeDiaOffset(0)
+        consultarComandasPorRangoDeFechas()
+    }
+
+    fun consultarComandasDeAyer() {
+        _filtroPeriodoSeleccionado.value = "Ayer"
+        _etiquetaFechaMostrada.value = "Ayer"
+        _fechaInicioMilisegundos.value = obtenerInicioDeDiaOffset(-1)
+        _fechaFinMilisegundos.value = obtenerFinDeDiaOffset(-1)
+        consultarComandasPorRangoDeFechas()
+    }
+
+
+    fun seleccionarFechaDesdeCalendario(fechaUtcMilisegundos: Long) {
+        val calendarioUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        calendarioUtc.timeInMillis = fechaUtcMilisegundos
+
+        val calendarioLocalInicio = Calendar.getInstance().apply {
+            set(Calendar.YEAR, calendarioUtc.get(Calendar.YEAR))
+            set(Calendar.MONTH, calendarioUtc.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, calendarioUtc.get(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val calendarioLocalFin = Calendar.getInstance().apply {
+            set(Calendar.YEAR, calendarioUtc.get(Calendar.YEAR))
+            set(Calendar.MONTH, calendarioUtc.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, calendarioUtc.get(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }
+
+        val formatoSoloFecha = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+        val textoFechaSeleccionada = formatoSoloFecha.format(Date(calendarioLocalInicio.timeInMillis))
+
+        _filtroPeriodoSeleccionado.value = "Calendario"
+        _etiquetaFechaMostrada.value = textoFechaSeleccionada
+        _fechaInicioMilisegundos.value = calendarioLocalInicio.timeInMillis
+        _fechaFinMilisegundos.value = calendarioLocalFin.timeInMillis
         consultarComandasPorRangoDeFechas()
     }
 
@@ -125,8 +177,9 @@ class CierreDeCajaViewModel(
         _totalVentasGlobalCalculado.value = acumuladoEfectivo + acumuladoTransferencia
     }
 
-    private fun obtenerInicioDelDiaActual(): Long {
+    private fun obtenerInicioDeDiaOffset(diasDesplazamiento: Int): Long {
         val calendarioInicio = Calendar.getInstance()
+        calendarioInicio.add(Calendar.DAY_OF_YEAR, diasDesplazamiento)
         calendarioInicio.set(Calendar.HOUR_OF_DAY, 0)
         calendarioInicio.set(Calendar.MINUTE, 0)
         calendarioInicio.set(Calendar.SECOND, 0)
@@ -134,8 +187,9 @@ class CierreDeCajaViewModel(
         return calendarioInicio.timeInMillis
     }
 
-    private fun obtenerFinDelDiaActual(): Long {
+    private fun obtenerFinDeDiaOffset(diasDesplazamiento: Int): Long {
         val calendarioFin = Calendar.getInstance()
+        calendarioFin.add(Calendar.DAY_OF_YEAR, diasDesplazamiento)
         calendarioFin.set(Calendar.HOUR_OF_DAY, 23)
         calendarioFin.set(Calendar.MINUTE, 59)
         calendarioFin.set(Calendar.SECOND, 59)
