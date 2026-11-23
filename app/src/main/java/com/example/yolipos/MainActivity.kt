@@ -14,10 +14,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.yolipos.data.local.BaseDeDatosApp
-import com.example.yolipos.data.local.GestorPreferencias
+import com.example.yolipos.data.local.preferences.GestorPreferencias
 import com.example.yolipos.domain.RepositorioYoliPOS
 import com.example.yolipos.ui.navigation.NavegacionYoliPOS
 import com.example.yolipos.ui.theme.YoliPOSTheme
+import com.example.yolipos.util.crearCanalNotificacionComandas
 import com.example.yolipos.viewmodel.CierreDeCajaViewModel
 import com.example.yolipos.viewmodel.ComandasViewModel
 import com.example.yolipos.viewmodel.PuntoDeVentaViewModel
@@ -25,6 +26,7 @@ import com.example.yolipos.viewmodel.PuntoDeVentaViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        crearCanalNotificacionComandas(this)
         enableEdgeToEdge()
         // Inicialización del acceso local a datos y preferencias del turno
         val baseDeDatosApp = BaseDeDatosApp.obtenerBaseDeDatos(applicationContext)
@@ -67,6 +69,24 @@ class MainActivity : ComponentActivity() {
         val cierreDeCajaViewModel =
             ViewModelProvider(this, factoriaViewModels)[CierreDeCajaViewModel::class.java]
         setContent {
+            val contextoActual = androidx.compose.ui.platform.LocalContext.current
+            val lanzadorPermisoNotificaciones = androidx.activity.compose.rememberLauncherForActivityResult(
+                contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                onResult = { }
+            )
+
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    val permisoConcedido = androidx.core.content.ContextCompat.checkSelfPermission(
+                        contextoActual,
+                        android.Manifest.permission.POST_NOTIFICATIONS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                    if (!permisoConcedido) {
+                        lanzadorPermisoNotificaciones.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
             YoliPOSTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
