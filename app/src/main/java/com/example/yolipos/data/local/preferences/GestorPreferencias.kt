@@ -40,6 +40,19 @@ class GestorPreferencias(contexto: Context){
         val horaRegistrada = preferenciasCompartidas.getString(CLAVE_HORA_APERTURA, "")
         return horaRegistrada ?: ""
     }
+
+    fun guardarInicioTurno(milis: Long) =
+        preferenciasCompartidas.edit().putLong("clave_inicio_turno", milis).apply()
+
+    fun obtenerInicioTurno(): Long =
+        preferenciasCompartidas.getLong("clave_inicio_turno", 0L)
+
+    fun guardarFondoInicial(monto: Double) =
+        preferenciasCompartidas.edit().putString("clave_fondo_inicial", monto.toString()).apply()
+
+    fun obtenerFondoInicial(): Double =
+        preferenciasCompartidas.getString("clave_fondo_inicial", null)?.toDoubleOrNull() ?: 0.0
+
     fun limpiarPreferenciasTurno() {
         preferenciasCompartidas.edit().clear().apply()
     }
