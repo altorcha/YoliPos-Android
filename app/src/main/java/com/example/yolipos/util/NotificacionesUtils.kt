@@ -15,8 +15,6 @@ import androidx.core.content.ContextCompat
 import com.example.yolipos.MainActivity
 import com.example.yolipos.model.Comanda
 import java.util.Locale
-import java.util.Objects
-import kotlin.math.abs
 
 const val ID_CANAL_COMANDAS = "canal_comandas_yolipos"
 
@@ -35,16 +33,8 @@ fun crearCanalNotificacionComandas(context: Context) {
         notificationManager.createNotificationChannel(canal)
     }
 }
-
-fun generarIdNotificacionComanda(comanda: Comanda): Int {
-    val hashInvariable = Objects.hash(
-        comanda.nombreCliente,
-        comanda.origenPedido,
-        comanda.montoTotal,
-        comanda.detallesEspecificos
-    )
-    return 1000 + (abs(hashInvariable) % 900_000)
-}
+fun generarIdNotificacionComanda(comanda: Comanda): Int =
+    1000 + comanda.identificadorComanda.toInt()
 
 @SuppressLint("MissingPermission")
 fun notificarEstadoComanda(context: Context, comanda: Comanda) {
