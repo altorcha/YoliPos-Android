@@ -17,7 +17,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-
+import kotlinx.coroutines.flow.first
 
 class CierreDeCajaViewModel(
     private val repositorioYoliPOS: RepositorioYoliPOS,
@@ -57,6 +57,30 @@ class CierreDeCajaViewModel(
     private val _horaAperturaTurno = mutableStateOf("")
     val horaAperturaTurno: State<String> = _horaAperturaTurno
 
+    private val _efectivoDelTurno = mutableStateOf(0.0)
+    val efectivoDelTurno: State<Double> = _efectivoDelTurno
+
+    private val _transferenciaDelTurno = mutableStateOf(0.0)
+    val transferenciaDelTurno: State<Double> = _transferenciaDelTurno
+
+    private val _fondoInicial = mutableStateOf(0.0)
+    val fondoInicial: State<Double> = _fondoInicial
+
+    fun guardarFondoInicial(monto: Double) = gestorPreferencias.guardarFondoInicial(monto)
+    fun calcularTotalesDelTurno(alTerminar: () -> Unit) {
+        viewModelScope.launch {
+            val inicio = gestorPreferencias.obtenerInicioTurno()
+            val pagadas = repositorioYoliPOS.obtenerTodasLasComandas().first().filter {
+                it.estadoComanda != "Cancelado" && it.fechaPago > 0 && it.fechaPago >= inicio
+            }
+            _efectivoDelTurno.value =
+                pagadas.filter { it.metodoDePago == "Efectivo" }.sumOf { it.montoTotal }
+            _transferenciaDelTurno.value =
+                pagadas.filter { it.metodoDePago == "Transferencia" }.sumOf { it.montoTotal }
+            _fondoInicial.value = gestorPreferencias.obtenerFondoInicial()
+            alTerminar()
+        }
+    }
     private var trabajoConsultaActiva: Job? = null
 
     init {
@@ -71,6 +95,7 @@ class CierreDeCajaViewModel(
     }
 
     fun abrirTurnoDeCaja(nombreDelCajero: String, horaActualTexto: String) {
+        gestorPreferencias.guardarInicioTurno(System.currentTimeMillis())
         gestorPreferencias.guardarConfiguracionTurno(
             nombreCajero = nombreDelCajero,
             cajaAbierta = true,
@@ -79,8 +104,21 @@ class CierreDeCajaViewModel(
         )
         cargarPreferenciasDelTurno()
     }
+    val listaDeCortes = repositorioYoliPOS.obtenerCortes()
+    val todasLasComandas = repositorioYoliPOS.obtenerTodasLasComandas()
+    val productosDelMenu = repositorioYoliPOS.obtenerTodosLosProductos()
+    fun cerrarTurnoDeCaja(contado: Double) {
+        val corte = com.example.yolipos.data.local.entities.CorteEntidad(
+            cajero = _nombreCajeroActual.value,
+            apertura = _horaAperturaTurno.value,
+            fechaCierre = System.currentTimeMillis(),
+            fondo = _fondoInicial.value,
+            efectivo = _efectivoDelTurno.value,
+            transferencia = _transferenciaDelTurno.value,
+            contado = contado
+        )
+        viewModelScope.launch { repositorioYoliPOS.insertarCorte(corte) }
 
-    fun cerrarTurnoDeCaja() {
         gestorPreferencias.guardarConfiguracionTurno(
             nombreCajero = _nombreCajeroActual.value,
             cajaAbierta = false,
@@ -164,7 +202,7 @@ class CierreDeCajaViewModel(
         var acumuladoEfectivo = 0.0
         var acumuladoTransferencia = 0.0
 
-        for (comandaActual in listaDeComandas) {
+        for (comandaActual in listaDeComandas.filter { it.estadoComanda != "Cancelado" && it.fechaPago > 0 }) {
             if (comandaActual.metodoDePago == "Efectivo") {
                 acumuladoEfectivo += comandaActual.montoTotal
             } else if (comandaActual.metodoDePago == "Transferencia") {
