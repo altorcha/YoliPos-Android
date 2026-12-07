@@ -12,11 +12,35 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+// Cada modificador con su precio (0.0 = gratis)
+val OPCIONES_MODIFICADORES = linkedMapOf(
+    "Sin cebolla" to 0.0,
+    "Sin mayonesa" to 0.0,
+    "Sin aguacate" to 0.0,
+    "Sin jitomate" to 0.0,
+    "Sin chile" to 0.0,
+    "Extra queso" to 10.0,
+    "Extra aguacate" to 10.0,
+    "Extra jamón" to 12.0,
+    "Extra salchicha" to 12.0,
+    "Extra milanesa" to 25.0
+)
+
+fun etiquetaModificador(opcion: String): String {
+    val precio = OPCIONES_MODIFICADORES[opcion] ?: 0.0
+    return if (precio > 0) "$opcion +$${precio.toInt()}" else opcion
+}
 data class ElementoPedidoActual(
     val producto: Producto,
     val cantidadSolicitada: Int = 1,
-    val modificadoresTexto: String = ""
-)
+    val modificadoresTexto: String = "",
+    val nota: String = "",
+    val idLinea: Long = System.nanoTime()
+) {
+    val precioUnitario: Double
+        get() = producto.precioProducto +
+                modificadoresTexto.split(", ").sumOf { OPCIONES_MODIFICADORES[it] ?: 0.0 }
+}
 
 class PuntoDeVentaViewModel(
     private val repositorioYoliPOS: RepositorioYoliPOS
@@ -45,6 +69,58 @@ class PuntoDeVentaViewModel(
     private val _metodoDePagoSeleccionado = mutableStateOf("Efectivo")
     val metodoDePagoSeleccionado: State<String> = _metodoDePagoSeleccionado
 
+    private val _rutaComprobante = mutableStateOf("")
+    val rutaComprobante: State<String> = _rutaComprobante
+
+    fun actualizarRutaComprobante(ruta: String) { _rutaComprobante.value = ruta }
+
+
+    private val _yaPagado = mutableStateOf(true)
+    val yaPagado: State<Boolean> = _yaPagado
+    fun actualizarYaPagado(valor: Boolean) { _yaPagado.value = valor }
+    private val _telefonoCliente = mutableStateOf("")
+    val telefonoCliente: State<String> = _telefonoCliente
+    fun actualizarTelefono(valor: String) { _telefonoCliente.value = valor }
+
+    private val _comandaEnEdicion = mutableStateOf<Comanda?>(null)
+    val comandaEnEdicion: State<Comanda?> = _comandaEnEdicion
+
+    // Devuelve null si cargó bien, o el mensaje de error
+    fun cargarComandaParaEditar(c: Comanda): String? {
+        if (_listaDeElementosEnPedido.value.isNotEmpty() && _comandaEnEdicion.value == null)
+            return "Termina o vacía la orden que estás armando"
+        val elementos = mutableListOf<ElementoPedidoActual>()
+        for (parte in c.detallesEspecificos.split(";")) {
+            val texto = parte.trim()
+            if (texto.isEmpty()) continue
+            val cantidad = texto.substringBefore("x ", "").toIntOrNull()
+                ?: return "No se pudo leer el pedido"
+            val resto = texto.substringAfter("x ")
+            val nombre = resto.substringBefore(" (").trim()
+            val extras = if (resto.contains(" (")) resto.substringAfter(" (").removeSuffix(")") else ""
+            val producto = listaCompletaCacheada.find { it.nombreProducto == nombre }
+                ?: return "\"$nombre\" ya no está en el menú"
+            val partes = if (extras.isBlank()) emptyList() else extras.split(", ")
+            elementos.add(
+                ElementoPedidoActual(
+                    producto = producto,
+                    cantidadSolicitada = cantidad,
+                    modificadoresTexto = partes.filter { it in OPCIONES_MODIFICADORES }.joinToString(", "),
+                    nota = partes.filter { it !in OPCIONES_MODIFICADORES }.joinToString(", "),
+                    idLinea = System.nanoTime() + elementos.size
+                )
+            )
+        }
+        _comandaEnEdicion.value = c
+        _listaDeElementosEnPedido.value = elementos
+        _nombreDelClienteInput.value = c.nombreCliente
+        _origenDelPedidoSeleccionado.value = c.origenPedido
+        _metodoDePagoSeleccionado.value = c.metodoDePago
+        _telefonoCliente.value = c.telefonoCliente
+        _yaPagado.value = c.fechaPago > 0
+        _rutaComprobante.value = c.rutaComprobante
+        return null
+    }
     init {
         cargarCatalogoDeProductos()
     }
@@ -76,6 +152,7 @@ class PuntoDeVentaViewModel(
             .sortedWith(
                 compareBy(
                     { productoActual -> obtenerPrioridadCategoria(productoActual.categoriaProducto) },
+                    { productoActual -> productoActual.categoriaProducto },
                     { productoActual -> productoActual.nombreProducto }
                 )
             )
@@ -102,84 +179,77 @@ class PuntoDeVentaViewModel(
         aplicarFiltrosYOrdenamiento()
     }
 
+    val todosLosProductos = repositorioYoliPOS.obtenerTodosLosProductos()
+
+    fun eliminarProducto(producto: Producto) {
+        viewModelScope.launch { repositorioYoliPOS.eliminarProducto(producto) }
+        _listaDeElementosEnPedido.value = _listaDeElementosEnPedido.value
+            .filter { it.producto.identificadorProducto != producto.identificadorProducto }
+    }
+
+    fun guardarProducto(producto: Producto) {
+        viewModelScope.launch { repositorioYoliPOS.guardarProducto(producto) }
+        _listaDeElementosEnPedido.value = _listaDeElementosEnPedido.value.mapNotNull {
+            when {
+                it.producto.identificadorProducto != producto.identificadorProducto -> it
+                producto.estaDisponible -> it.copy(producto = producto)
+                else -> null
+            }
+        }
+    }
+
     fun agregarProductoAPedido(productoSeleccionado: Producto) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        val indiceExistente = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == productoSeleccionado.identificadorProducto
+        if (!productoSeleccionado.estaDisponible) return
+        val lista = _listaDeElementosEnPedido.value
+        val simple = lista.find {
+            it.producto.identificadorProducto == productoSeleccionado.identificadorProducto &&
+                    it.modificadoresTexto.isBlank() && it.nota.isBlank()
         }
+        if (simple != null) incrementarCantidadDeElemento(simple)
+        else _listaDeElementosEnPedido.value = lista + ElementoPedidoActual(productoSeleccionado)
+    }
 
-        if (indiceExistente != -1) {
-            val elementoExistente = listaActual[indiceExistente]
-            listaActual[indiceExistente] = elementoExistente.copy(
-                cantidadSolicitada = elementoExistente.cantidadSolicitada + 1
-            )
-        } else {
-            listaActual.add(ElementoPedidoActual(producto = productoSeleccionado, cantidadSolicitada = 1))
+    private fun modificarLinea(idLinea: Long, cambio: (ElementoPedidoActual) -> ElementoPedidoActual) {
+        _listaDeElementosEnPedido.value = _listaDeElementosEnPedido.value.map {
+            if (it.idLinea == idLinea) cambio(it) else it
         }
-
-        _listaDeElementosEnPedido.value = listaActual
     }
 
     fun decrementarProductoPorIdentificador(identificadorProducto: Long) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == identificadorProducto
-        }
+        _listaDeElementosEnPedido.value
+            .lastOrNull { it.producto.identificadorProducto == identificadorProducto }
+            ?.let { decrementarCantidadDeElemento(it) }
+    }
 
-        if (indiceEncontrado != -1) {
-            val elementoEncontrado = listaActual[indiceEncontrado]
-            if (elementoEncontrado.cantidadSolicitada > 1) {
-                listaActual[indiceEncontrado] = elementoEncontrado.copy(
-                    cantidadSolicitada = elementoEncontrado.cantidadSolicitada - 1
-                )
-            } else {
-                listaActual.removeAt(indiceEncontrado)
-            }
-            _listaDeElementosEnPedido.value = listaActual
+    fun incrementarCantidadDeElemento(elemento: ElementoPedidoActual) =
+        modificarLinea(elemento.idLinea) { it.copy(cantidadSolicitada = it.cantidadSolicitada + 1) }
+
+    fun decrementarCantidadDeElemento(elemento: ElementoPedidoActual) {
+        if (elemento.cantidadSolicitada > 1) {
+            modificarLinea(elemento.idLinea) { it.copy(cantidadSolicitada = it.cantidadSolicitada - 1) }
+        } else eliminarElementoDePedido(elemento)
+    }
+
+    fun eliminarElementoDePedido(elemento: ElementoPedidoActual) {
+        _listaDeElementosEnPedido.value =
+            _listaDeElementosEnPedido.value.filter { it.idLinea != elemento.idLinea }
+    }
+
+    fun separarUnidad(elemento: ElementoPedidoActual) {
+        if (elemento.cantidadSolicitada < 2) return
+        _listaDeElementosEnPedido.value = _listaDeElementosEnPedido.value.flatMap {
+            if (it.idLinea == elemento.idLinea) listOf(
+                it.copy(cantidadSolicitada = it.cantidadSolicitada - 1),
+                ElementoPedidoActual(it.producto)
+            ) else listOf(it)
         }
     }
 
-    fun incrementarCantidadDeElemento(elementoAIncrementar: ElementoPedidoActual) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == elementoAIncrementar.producto.identificadorProducto
-        }
+    fun actualizarModificadoresDeElemento(elementoAEditar: ElementoPedidoActual, nuevosModificadores: String) =
+        modificarLinea(elementoAEditar.idLinea) { it.copy(modificadoresTexto = nuevosModificadores) }
 
-        if (indiceEncontrado != -1) {
-            val elementoEncontrado = listaActual[indiceEncontrado]
-            listaActual[indiceEncontrado] = elementoEncontrado.copy(
-                cantidadSolicitada = elementoEncontrado.cantidadSolicitada + 1
-            )
-            _listaDeElementosEnPedido.value = listaActual
-        }
-    }
-
-    fun decrementarCantidadDeElemento(elementoADecrementar: ElementoPedidoActual) {
-        decrementarProductoPorIdentificador(elementoADecrementar.producto.identificadorProducto)
-    }
-
-    fun eliminarElementoDePedido(elementoAEliminar: ElementoPedidoActual) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        listaActual.removeAll { elementoActual ->
-            elementoActual.producto.identificadorProducto == elementoAEliminar.producto.identificadorProducto
-        }
-        _listaDeElementosEnPedido.value = listaActual
-    }
-
-    fun actualizarModificadoresDeElemento(elementoAEditar: ElementoPedidoActual, nuevosModificadores: String) {
-        val listaActual = _listaDeElementosEnPedido.value.toMutableList()
-        val indiceEncontrado = listaActual.indexOfFirst { elementoActual ->
-            elementoActual.producto.identificadorProducto == elementoAEditar.producto.identificadorProducto
-        }
-
-        if (indiceEncontrado != -1) {
-            listaActual[indiceEncontrado] = listaActual[indiceEncontrado].copy(
-                modificadoresTexto = nuevosModificadores
-            )
-            _listaDeElementosEnPedido.value = listaActual
-        }
-    }
-
+    fun actualizarNotaDeElemento(idLinea: Long, nota: String) =
+        modificarLinea(idLinea) { it.copy(nota = nota) }
     fun actualizarNombreDelCliente(nuevoNombre: String) {
         _nombreDelClienteInput.value = nuevoNombre
     }
@@ -195,7 +265,7 @@ class PuntoDeVentaViewModel(
     fun calcularMontoTotalDelPedido(): Double {
         var sumaAcumulada = 0.0
         for (elementoActual in _listaDeElementosEnPedido.value) {
-            sumaAcumulada += (elementoActual.producto.precioProducto * elementoActual.cantidadSolicitada)
+            sumaAcumulada += (elementoActual.precioUnitario * elementoActual.cantidadSolicitada)
         }
         return sumaAcumulada
     }
@@ -206,8 +276,12 @@ class PuntoDeVentaViewModel(
         val resumenDetallesConstruido = StringBuilder()
         for (elementoActual in _listaDeElementosEnPedido.value) {
             resumenDetallesConstruido.append("${elementoActual.cantidadSolicitada}x ${elementoActual.producto.nombreProducto}")
-            if (elementoActual.modificadoresTexto.isNotBlank()) {
-                resumenDetallesConstruido.append(" (${elementoActual.modificadoresTexto})")
+            val extras = listOf(
+                elementoActual.modificadoresTexto,
+                elementoActual.nota.replace(";", ",").trim()
+            ).filter { it.isNotBlank() }.joinToString(", ")
+            if (extras.isNotBlank()) {
+                resumenDetallesConstruido.append(" ($extras)")
             }
             resumenDetallesConstruido.append("; ")
         }
@@ -224,17 +298,37 @@ class PuntoDeVentaViewModel(
             estadoComanda = "Pendiente",
             metodoDePago = _metodoDePagoSeleccionado.value,
             montoTotal = calcularMontoTotalDelPedido(),
+            rutaComprobante = if (_metodoDePagoSeleccionado.value == "Transferencia") _rutaComprobante.value else "",
+            fechaPago = if (_yaPagado.value) System.currentTimeMillis() else 0L,
+            telefonoCliente = if (_origenDelPedidoSeleccionado.value == "WhatsApp") _telefonoCliente.value else "",
             detallesEspecificos = resumenDetallesConstruido.toString()
         )
 
+        val original = _comandaEnEdicion.value
         viewModelScope.launch {
-            repositorioYoliPOS.insertarComanda(nuevaComanda)
-            limpiarFormularioDePedido()
-            alFinalizarExitosamente(nuevaComanda)
+            if (original != null) {
+                val editada = nuevaComanda.copy(
+                    identificadorComanda = original.identificadorComanda,
+                    estadoComanda = original.estadoComanda,
+                    fechaHoraRegistro = original.fechaHoraRegistro,
+                    fechaPago = original.fechaPago
+                )
+                repositorioYoliPOS.actualizarComanda(editada)
+                limpiarFormularioDePedido()
+                alFinalizarExitosamente(editada)
+            } else {
+                val idGenerado = repositorioYoliPOS.insertarComanda(nuevaComanda)
+                limpiarFormularioDePedido()
+                alFinalizarExitosamente(nuevaComanda.copy(identificadorComanda = idGenerado))
+            }
         }
     }
 
     fun limpiarFormularioDePedido() {
+        _comandaEnEdicion.value = null
+        _telefonoCliente.value = ""
+        _yaPagado.value = true
+        _rutaComprobante.value = ""
         _listaDeElementosEnPedido.value = emptyList()
         _nombreDelClienteInput.value = ""
         _origenDelPedidoSeleccionado.value = "Mostrador"
@@ -246,7 +340,7 @@ class PuntoDeVentaViewModel(
      */
     fun precargarMenuInicialSiEstaVacio() {
         viewModelScope.launch {
-            if (listaCompletaCacheada.isEmpty()) {
+            if (repositorioYoliPOS.contarProductos() == 0) {
                 val menuInicial = listOf(
                     Producto(
                         nombreProducto = "Torta de Jamón",
