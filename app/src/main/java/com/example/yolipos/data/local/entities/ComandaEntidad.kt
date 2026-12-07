@@ -14,5 +14,8 @@ data class ComandaEntidad(
     val metodoDePago: String,
     val montoTotal: Double,
     val fechaHoraRegistro: Long,
-    val detallesEspecificos: String
+    val detallesEspecificos: String,
+    val rutaComprobante: String = "",
+    val fechaPago: Long = 0, // 0 = por cobrar
+    val telefonoCliente: String = ""
 )
