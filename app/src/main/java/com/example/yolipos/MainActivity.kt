@@ -33,7 +33,8 @@ class MainActivity : ComponentActivity() {
         val gestorPreferencias = GestorPreferencias(applicationContext)
         val repositorioYoliPOS = RepositorioYoliPOS(
             objetoComandaDao = baseDeDatosApp.obtenerComandaDao(),
-            objetoProductoDao = baseDeDatosApp.obtenerProductoDao()
+            objetoProductoDao = baseDeDatosApp.obtenerProductoDao(),
+            objetoCorteDao = baseDeDatosApp.obtenerCorteDao()
         )
 
         // Factoría de ViewModels para la inyección de dependencias sin frameworks externos
