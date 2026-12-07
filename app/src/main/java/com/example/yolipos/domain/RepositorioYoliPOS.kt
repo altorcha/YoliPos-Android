@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.map
 //repositorio que abstrae el origen de los datos locales y remoto
 class RepositorioYoliPOS(
     private val objetoComandaDao: ComandaDao,
-    private val objetoProductoDao: ProductoDao
+    private val objetoProductoDao: ProductoDao,
+    private val objetoCorteDao: com.example.yolipos.data.local.dao.CorteDao
 ){
     fun obtenerTodasLasComandas(): Flow <List<Comanda>>{
         return objetoComandaDao.obtenerTodasLasComandas().map { listaEntidadesComanda ->
@@ -48,6 +49,10 @@ class RepositorioYoliPOS(
         objetoComandaDao.actualizarEstadoComanda(identificadorComanda, nuevoEstado)
     }
 
+    suspend fun registrarPago(id: Long, metodo: String, ruta: String) =
+        objetoComandaDao.registrarPago(id, metodo, System.currentTimeMillis(), ruta)
+    suspend fun actualizarComanda(comanda: Comanda) =
+        objetoComandaDao.actualizarComanda(convertirModeloAEntidadComanda(comanda))
     //quitar comanda
     suspend fun eliminarComanda(comanda: Comanda) {
         val entidadComanda = convertirModeloAEntidadComanda(comanda)
@@ -72,6 +77,15 @@ class RepositorioYoliPOS(
         }
     }
 
+    suspend fun contarProductos(): Int = objetoProductoDao.contarProductos()
+    suspend fun guardarProducto(producto: Producto) {
+        objetoProductoDao.insertarProducto(convertirModeloAEntidadProducto(producto))
+    }
+
+    suspend fun eliminarProducto(producto: Producto) {
+        objetoProductoDao.eliminarProducto(convertirModeloAEntidadProducto(producto))
+    }
+
     //agregar producto
     suspend fun insertarListaDeProductos(listaDeProductos: List<Producto>) {
         val listaEntidadesProducto = listaDeProductos.map { productoModelo ->
@@ -79,6 +93,11 @@ class RepositorioYoliPOS(
         }
         objetoProductoDao.insertarListaDeProductos(listaEntidadesProducto)
     }
+
+    suspend fun insertarCorte(corte: com.example.yolipos.data.local.entities.CorteEntidad) =
+        objetoCorteDao.insertar(corte)
+
+    fun obtenerCortes() = objetoCorteDao.obtenerTodos()
 
     //mapeo de funciones
     private fun convertirEntidadAModeloComanda(entidadComanda: ComandaEntidad): Comanda {
@@ -90,6 +109,9 @@ class RepositorioYoliPOS(
             metodoDePago = entidadComanda.metodoDePago,
             montoTotal = entidadComanda.montoTotal,
             fechaHoraRegistro = entidadComanda.fechaHoraRegistro,
+            fechaPago = entidadComanda.fechaPago,
+            telefonoCliente = entidadComanda.telefonoCliente,
+            rutaComprobante = entidadComanda.rutaComprobante,
             detallesEspecificos = entidadComanda.detallesEspecificos
         )
     }
@@ -103,6 +125,9 @@ class RepositorioYoliPOS(
             metodoDePago = modeloComanda.metodoDePago,
             montoTotal = modeloComanda.montoTotal,
             fechaHoraRegistro = modeloComanda.fechaHoraRegistro,
+            fechaPago = modeloComanda.fechaPago,
+            telefonoCliente = modeloComanda.telefonoCliente,
+            rutaComprobante = modeloComanda.rutaComprobante,
             detallesEspecificos = modeloComanda.detallesEspecificos
         )
     }
