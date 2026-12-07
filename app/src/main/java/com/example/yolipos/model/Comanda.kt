@@ -9,5 +9,8 @@ data class Comanda(
     val metodoDePago: String,
     val montoTotal: Double,
     val fechaHoraRegistro: Long = System.currentTimeMillis(),
-    val detallesEspecificos: String = ""
+    val detallesEspecificos: String = "",
+    val rutaComprobante: String = "",
+    val fechaPago: Long = 0, // 0 = por cobrar
+    val telefonoCliente: String = ""
 )
