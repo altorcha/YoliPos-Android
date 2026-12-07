@@ -1,3 +1,13 @@
+import java.util.Properties
+
+val propsLocales = Properties().apply {
+    val archivo = rootProject.file("local.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+
+// Lee el secreto de local.properties o de una variable de entorno
+fun secreto(nombre: String): String? =
+    propsLocales.getProperty(nombre) ?: System.getenv(nombre)
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,8 +30,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val ruta = secreto("KEYSTORE_FILE")
+            if (ruta != null) {
+                storeFile = file(ruta)
+                storePassword = secreto("KEYSTORE_PASSWORD")
+                keyAlias = secreto("KEY_ALIAS")
+                keyPassword = secreto("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = false
             }
