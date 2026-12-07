@@ -19,6 +19,9 @@ interface ProductoDao {
     @Query("SELECT * FROM tabla_productos WHERE categoriaProducto = :categoriaBuscada AND estaDisponible = 1 ORDER BY nombreProducto ASC")
     fun obtenerProductosPorCategoria(categoriaBuscada: String): Flow<List<ProductoEntidad>>
 
+    @Query("SELECT COUNT(*) FROM tabla_productos")
+    suspend fun contarProductos(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarProducto(productoEntidad: ProductoEntidad): Long
 
