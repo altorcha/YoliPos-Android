@@ -1,20 +1,9 @@
 package com.example.yolipos.ui.cashclosing
 
+import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,49 +12,47 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.yolipos.model.Comanda
+import com.example.yolipos.ui.components.BotonVerComprobante
 import com.example.yolipos.viewmodel.CierreDeCajaViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import androidx.compose.foundation.lazy.itemsIndexed
+import java.util.Calendar
+import com.example.yolipos.ui.components.tourTarget
+
+private fun rankingProductos(comandas: List<Comanda>): List<Pair<String, Int>> {
+    val conteo = mutableMapOf<String, Int>()
+    for (comanda in comandas) {
+        for (parte in comanda.detallesEspecificos.split(";")) {
+            val texto = parte.trim()
+            val cantidad = texto.substringBefore("x ", "").toIntOrNull() ?: continue
+            val nombre = texto.substringAfter("x ").substringBefore(" (").trim()
+            conteo[nombre] = (conteo[nombre] ?: 0) + cantidad
+        }
+    }
+    return conteo.entries.sortedByDescending { it.value }.map { it.key to it.value }
+}
+private fun dinero(monto: Double) = String.format(Locale.US, "$%.2f", monto)
+
+private fun textoDiferencia(d: Double) = when {
+    abs(d) < 0.01 -> "Caja cuadrada"
+    d > 0 -> "Sobrante: ${dinero(d)}"
+    else -> "Faltante: ${dinero(-d)}"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,439 +60,220 @@ fun PantallaCierreDeCaja(
     cierreDeCajaViewModel: CierreDeCajaViewModel,
     modificadorVisual: Modifier = Modifier
 ) {
-    val listaDeComandasEnRango by cierreDeCajaViewModel.listaDeComandasEnRango.collectAsState()
-    val totalEfectivoCalculado by cierreDeCajaViewModel.totalEfectivoCalculado
-    val totalTransferenciaCalculado by cierreDeCajaViewModel.totalTransferenciaCalculado
-    val totalVentasGlobalCalculado by cierreDeCajaViewModel.totalVentasGlobalCalculado
+    val vm = cierreDeCajaViewModel
+    val comandas by vm.listaDeComandasEnRango.collectAsState()
+    val cortes by vm.listaDeCortes.collectAsState(initial = emptyList())
+    val efectivo by vm.totalEfectivoCalculado
+    val transferencia by vm.totalTransferenciaCalculado
+    val total by vm.totalVentasGlobalCalculado
+    val filtro by vm.filtroPeriodoSeleccionado
+    val etiqueta by vm.etiquetaFechaMostrada
+    val cajero by vm.nombreCajeroActual
+    val abierta by vm.cajaAbiertaActualmente
+    val apertura by vm.horaAperturaTurno
+    val efectivoTurno by vm.efectivoDelTurno
+    val fondo by vm.fondoInicial
+    val contexto = LocalContext.current
 
-    val filtroPeriodoSeleccionado by cierreDeCajaViewModel.filtroPeriodoSeleccionado
-    val etiquetaFechaMostrada by cierreDeCajaViewModel.etiquetaFechaMostrada
+    var pestana by remember { mutableIntStateOf(0) }
+    var dialogoAbrir by remember { mutableStateOf(false) }
+    var dialogoCerrar by remember { mutableStateOf(false) }
+    var calendario by remember { mutableStateOf(false) }
+    var nombreInput by remember { mutableStateOf("") }
+    var montoInput by remember { mutableStateOf("") }
+    val estadoFecha = rememberDatePickerState()
+    val vendidas = comandas.count { it.estadoComanda != "Cancelado" && it.fechaPago > 0 }
+    val porCobrar = comandas.filter { it.estadoComanda != "Cancelado" && it.fechaPago == 0L }
+        .sumOf { it.montoTotal }
 
-    val nombreCajeroActual by cierreDeCajaViewModel.nombreCajeroActual
-    val cajaAbiertaActualmente by cierreDeCajaViewModel.cajaAbiertaActualmente
-    val horaAperturaTurno by cierreDeCajaViewModel.horaAperturaTurno
-
-    var campoNombreCajeroInput by remember { mutableStateOf(nombreCajeroActual) }
-    var mostrarDialogoArqueoCierre by remember { mutableStateOf(false) }
-    var efectivoFisicoContadoInput by remember { mutableStateOf("") }
-    var mostrarSelectorCalendario by remember { mutableStateOf(false) }
-
-    val estadoSelectorFecha = rememberDatePickerState(
-        initialSelectedDateMillis = System.currentTimeMillis()
-    )
-
-    LaunchedEffect(Unit) {
-        if (filtroPeriodoSeleccionado == "Hoy") {
-            cierreDeCajaViewModel.consultarComandasDelDiaActual()
-        }
+    val todas by vm.todasLasComandas.collectAsState(initial = emptyList())
+    val menu by vm.productosDelMenu.collectAsState(initial = emptyList())
+    var periodoTop by remember { mutableStateOf("Hoy") }
+    val ranking = remember(todas, periodoTop) {
+        val atras = when (periodoTop) { "7 días" -> 6; "30 días" -> 29; else -> 0 }
+        val inicio = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, -atras)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        rankingProductos(todas.filter { it.estadoComanda != "Cancelado" && it.fechaHoraRegistro >= inicio })
     }
 
-    // Diálogo de confirmación y conteo físico de efectivo al cerrar turno
-    if (mostrarDialogoArqueoCierre) {
-        val montoFisicoNumerico = efectivoFisicoContadoInput.toDoubleOrNull() ?: 0.0
-        val diferenciaArqueo = montoFisicoNumerico - totalEfectivoCalculado
+    LaunchedEffect(Unit) {
+        if (filtro == "Hoy") vm.consultarComandasDelDiaActual()
+    }
 
+    if (dialogoAbrir) {
         AlertDialog(
-            onDismissRequest = { mostrarDialogoArqueoCierre = false },
-            title = {
-                Text(
-                    text = "Arqueo y Cierre de Turno",
-                    fontWeight = FontWeight.Bold
-                )
-            },
+            onDismissRequest = { dialogoAbrir = false },
+            title = { Text("Abrir turno") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Cajero: $nombreCajeroActual",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "Efectivo esperado en sistema: $%.2f",
-                            totalEfectivoCalculado
-                        ),
-                        fontSize = 14.sp
-                    )
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "Transferencias registradas: $%.2f",
-                            totalTransferenciaCalculado
-                        ),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    OutlinedTextField(
-                        value = efectivoFisicoContadoInput,
-                        onValueChange = { valorIngresado ->
-                            efectivoFisicoContadoInput = valorIngresado
-                        },
-                        label = { Text("Efectivo contado en caja") },
-                        prefix = { Text("$") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (efectivoFisicoContadoInput.isNotBlank()) {
-                        when {
-                            abs(diferenciaArqueo) < 0.01 -> {
-                                Text(
-                                    text = "¡Caja cuadrada! ($0.00 de diferencia)",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF43A047)
-                                )
-                            }
-                            diferenciaArqueo > 0 -> {
-                                Text(
-                                    text = String.format(
-                                        Locale.US,
-                                        "Sobrante en caja: +$%.2f",
-                                        diferenciaArqueo
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            else -> {
-                                Text(
-                                    text = String.format(
-                                        Locale.US,
-                                        "Faltante en caja: -$%.2f",
-                                        abs(diferenciaArqueo)
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
+                    OutlinedTextField(nombreInput, { nombreInput = it }, label = { Text("Nombre del cajero") }, singleLine = true)
+                    CampoMonto("Fondo inicial", montoInput) { montoInput = it }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = nombreInput.isNotBlank(),
                     onClick = {
-                        cierreDeCajaViewModel.cerrarTurnoDeCaja()
-                        efectivoFisicoContadoInput = ""
-                        mostrarDialogoArqueoCierre = false
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text(
-                        text = "Confirmar Cierre",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                        vm.guardarFondoInicial(montoInput.toDoubleOrNull() ?: 0.0)
+                        vm.abrirTurnoDeCaja(nombreInput.trim(), vm.formatearMilisegundosAFechaTexto(System.currentTimeMillis()))
+                        dialogoAbrir = false
+                    }
+                ) { Text("Abrir") }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { mostrarDialogoArqueoCierre = false }
-                ) {
-                    Text("Cancelar")
-                }
-            }
+            dismissButton = { TextButton(onClick = { dialogoAbrir = false }) { Text("Cancelar") } }
         )
     }
 
-    // Selector de calendario para consultar días anteriores
-    if (mostrarSelectorCalendario) {
-        DatePickerDialog(
-            onDismissRequest = { mostrarSelectorCalendario = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val fechaSeleccionada = estadoSelectorFecha.selectedDateMillis
-                        if (fechaSeleccionada != null) {
-                            cierreDeCajaViewModel.seleccionarFechaDesdeCalendario(fechaSeleccionada)
-                        }
-                        mostrarSelectorCalendario = false
-                    }
-                ) {
-                    Text(
-                        text = "Consultar",
-                        fontWeight = FontWeight.Bold
-                    )
+    if (dialogoCerrar) {
+        val contado = montoInput.toDoubleOrNull()
+        val esperado = fondo + efectivoTurno
+        AlertDialog(
+            onDismissRequest = { dialogoCerrar = false },
+            title = { Text("Cerrar turno") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Fondo ${dinero(fondo)} + ventas ${dinero(efectivoTurno)}")
+                    Text("Esperado: ${dinero(esperado)}", fontWeight = FontWeight.Bold)
+                    CampoMonto("Efectivo contado", montoInput) { montoInput = it }
+                    if (contado != null) Text(textoDiferencia(contado - esperado))
                 }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(
-                    onClick = { mostrarSelectorCalendario = false }
-                ) {
-                    Text("Cancelar")
-                }
-            }
-        ) {
-            DatePicker(state = estadoSelectorFecha)
-        }
+                    enabled = contado != null,
+                    onClick = {
+                        vm.cerrarTurnoDeCaja(contado ?: 0.0)
+                        dialogoCerrar = false
+                    }
+                ) { Text("Confirmar cierre") }
+            },
+            dismissButton = { TextButton(onClick = { dialogoCerrar = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (calendario) {
+        DatePickerDialog(
+            onDismissRequest = { calendario = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    estadoFecha.selectedDateMillis?.let { vm.seleccionarFechaDesdeCalendario(it) }
+                    calendario = false
+                }) { Text("Consultar") }
+            },
+            dismissButton = { TextButton(onClick = { calendario = false }) { Text("Cancelar") } }
+        ) { DatePicker(state = estadoFecha) }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = "Cierre de Caja",
-                        fontWeight = FontWeight.Bold
-                    )
-                },
+                title = { Text("Caja", fontWeight = FontWeight.Bold) },
                 windowInsets = WindowInsets(0.dp),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    IconButton(
-                        onClick = { cierreDeCajaViewModel.consultarComandasPorRangoDeFechas() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Actualizar corte de caja"
-                        )
-                    }
-                }
+                )
             )
         }
-    ) { valoresDeRelleno ->
-        LazyColumn(
-            modifier = modificadorVisual
-                .fillMaxSize()
-                .padding(valoresDeRelleno),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Bloque 1: Tarjeta compacta de estado de turno
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    if (cajaAbiertaActualmente) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Turno Activo",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF43A047)
-                                )
-                                Text(
-                                    text = "Cajero: $nombreCajeroActual",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Apertura: $horaAperturaTurno",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Button(
-                                onClick = { mostrarDialogoArqueoCierre = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = "Cerrar Turno",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    } else {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Caja Cerrada — Iniciar Nuevo Turno",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            OutlinedTextField(
-                                value = campoNombreCajeroInput,
-                                onValueChange = { textoNuevo -> campoNombreCajeroInput = textoNuevo },
-                                label = { Text("Nombre del Cajero") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Button(
-                                onClick = {
-                                    if (campoNombreCajeroInput.isNotBlank()) {
-                                        val horaActualFormateada = cierreDeCajaViewModel.formatearMilisegundosAFechaTexto(
-                                            System.currentTimeMillis()
-                                        )
-                                        cierreDeCajaViewModel.abrirTurnoDeCaja(
-                                            nombreDelCajero = campoNombreCajeroInput,
-                                            horaActualTexto = horaActualFormateada
-                                        )
-                                    }
-                                },
-                                enabled = campoNombreCajeroInput.isNotBlank(),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Abrir Nuevo Turno",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Bloque 2: Filtros de fecha (Hoy / Ayer / Calendario)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = (filtroPeriodoSeleccionado == "Hoy"),
-                        onClick = { cierreDeCajaViewModel.consultarComandasDelDiaActual() },
-                        label = {
-                            Text(
-                                text = "Hoy",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    )
-
-                    FilterChip(
-                        selected = (filtroPeriodoSeleccionado == "Ayer"),
-                        onClick = { cierreDeCajaViewModel.consultarComandasDeAyer() },
-                        label = {
-                            Text(
-                                text = "Ayer",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    )
-
-                    FilterChip(
-                        selected = (filtroPeriodoSeleccionado == "Calendario"),
-                        onClick = { mostrarSelectorCalendario = true },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.DateRange,
-                                contentDescription = "Seleccionar fecha",
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = if (filtroPeriodoSeleccionado == "Calendario") {
-                                    etiquetaFechaMostrada
-                                } else {
-                                    "Elegir fecha"
-                                },
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    )
-                }
-            }
-
-            // Bloque 3: Resumen financiero
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    ) { relleno ->
+        Column(modificadorVisual.fillMaxSize().padding(relleno)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (abierta) "Turno de $cajero" else "Caja cerrada", fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Resumen ($etiquetaFechaMostrada)",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                        if (abierta) "Desde $apertura" else "Abre un turno para vender",
+                        style = MaterialTheme.typography.bodySmall
                     )
+                }
+                Button(modifier = Modifier.tourTarget("caja_turno"), onClick = {
+                    montoInput = ""
+                    if (abierta) vm.calcularTotalesDelTurno { dialogoCerrar = true }
+                    else dialogoAbrir = true
+                }) { Text(if (abierta) "Cerrar turno" else "Abrir turno") }
+            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TarjetaMetricaFinanciera(
-                            tituloMetrica = "Efectivo",
-                            montoMetrica = totalEfectivoCalculado,
-                            colorFondo = Color(0xFFE8F5E9),
-                            colorTexto = Color(0xFF1B5E20),
-                            modificadorVisual = Modifier.weight(1f)
-                        )
-
-                        TarjetaMetricaFinanciera(
-                            tituloMetrica = "Transferencia",
-                            montoMetrica = totalTransferenciaCalculado,
-                            colorFondo = Color(0xFFE3F2FD),
-                            colorTexto = Color(0xFF0D47A1),
-                            modificadorVisual = Modifier.weight(1f)
-                        )
-                    }
-
-                    TarjetaMetricaFinanciera(
-                        tituloMetrica = "Total Ventas Registradas",
-                        montoMetrica = totalVentasGlobalCalculado,
-                        colorFondo = MaterialTheme.colorScheme.primaryContainer,
-                        colorTexto = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modificadorVisual = Modifier.fillMaxWidth()
-                    )
+            PrimaryTabRow(selectedTabIndex = pestana, modifier = Modifier.tourTarget("caja_pestanas")) {
+                listOf("Ventas", "Cortes", "Más vendidos").forEachIndexed { i, nombre ->
+                    Tab(selected = pestana == i, onClick = { pestana = i }, text = { Text(nombre) })
                 }
             }
 
-            // Bloque 4: Encabezado del historial
-            item {
-                Text(
-                    text = "Historial de Comandas (${listaDeComandasEnRango.size}):",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            // Bloque 5: Lista de comandas del periodo
-            if (listaDeComandasEnRango.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No se encontraron comandas registradas en este periodo.",
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (pestana == 2) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Hoy", "7 días", "30 días").forEach { p ->
+                                FilterChip(periodoTop == p, { periodoTop = p }, { Text(p) })
+                            }
+                        }
                     }
-                }
-            } else {
-                items(
-                    items = listaDeComandasEnRango,
-                    key = { comandaActual -> comandaActual.identificadorComanda }
-                ) { comandaActual ->
-                    FilaResumenComandaAuditoria(comanda = comandaActual)
+                    if (ranking.isEmpty()) item { Text("Sin ventas en este periodo.") }
+                    itemsIndexed(ranking, key = { _, r -> r.first }) { i, r ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${i + 1}.", fontWeight = FontWeight.Bold, modifier = Modifier.width(32.dp))
+                                Text(r.first, Modifier.weight(1f))
+                                Text("${r.second} pzas", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    val sinVentas = menu.map { it.nombreProducto }.filter { n -> ranking.none { it.first == n } }
+                    if (sinVentas.isNotEmpty()) {
+                        item { Text("Sin ventas en el periodo", fontWeight = FontWeight.Bold) }
+                        item { Text(sinVentas.joinToString(", "), style = MaterialTheme.typography.bodySmall) }
+                    }
+                } else if (pestana == 0) {
+                    if (cortes.isEmpty()) item { Text("Aún no hay cortes guardados.") }
+                    items(cortes, key = { it.id }) { corte ->
+                        val diferencia = corte.contado - (corte.fondo + corte.efectivo)
+                        val fecha = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault())
+                            .format(Date(corte.fechaCierre))
+                        Card(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("$fecha • ${corte.cajero}", fontWeight = FontWeight.Bold)
+                                    Text("Contado: ${dinero(corte.contado)}")
+                                    Text(
+                                        textoDiferencia(diferencia),
+                                        color = if (diferencia < -0.01) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    val resumen = "*Corte Tortas Yoli*\n" +
+                                            "Cajero: ${corte.cajero}\n" +
+                                            "Apertura: ${corte.apertura}\n" +
+                                            "Cierre: $fecha\n" +
+                                            "Fondo: ${dinero(corte.fondo)}\n" +
+                                            "Ventas en efectivo: ${dinero(corte.efectivo)}\n" +
+                                            "Transferencias: ${dinero(corte.transferencia)}\n" +
+                                            "*Total vendido: ${dinero(corte.efectivo + corte.transferencia)}*\n" +
+                                            "Efectivo esperado: ${dinero(corte.fondo + corte.efectivo)}\n" +
+                                            "Efectivo contado: ${dinero(corte.contado)}\n" +
+                                            textoDiferencia(diferencia)
+                                    val intent = Intent(Intent.ACTION_SEND)
+                                        .setType("text/plain")
+                                        .putExtra(Intent.EXTRA_TEXT, resumen)
+                                    contexto.startActivity(Intent.createChooser(intent, "Compartir corte"))
+                                }) {
+                                    Icon(Icons.Default.Share, contentDescription = "Compartir corte")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -513,37 +281,15 @@ fun PantallaCierreDeCaja(
 }
 
 @Composable
-fun TarjetaMetricaFinanciera(
-    tituloMetrica: String,
-    montoMetrica: Double,
-    colorFondo: Color,
-    colorTexto: Color,
-    modificadorVisual: Modifier = Modifier
-) {
-    Card(
-        modifier = modificadorVisual,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = colorFondo)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Text(
-                text = tituloMetrica,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colorTexto
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = String.format(Locale.US, "$%.2f", montoMetrica),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = colorTexto
-            )
-        }
-    }
+private fun CampoMonto(etiqueta: String, valor: String, alCambiar: (String) -> Unit) {
+    OutlinedTextField(
+        value = valor,
+        onValueChange = alCambiar,
+        label = { Text(etiqueta) },
+        prefix = { Text("$") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    )
 }
 
 @Composable
@@ -603,7 +349,7 @@ fun FilaResumenComandaAuditoria(
                         )
                     }
                     Text(
-                        text = "$horaVentaTexto • ${comanda.metodoDePago} • ${comanda.estadoComanda}",
+                        text = "$horaVentaTexto • ${if (comanda.fechaPago == 0L) "POR COBRAR" else comanda.metodoDePago} • ${comanda.estadoComanda}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.secondary
@@ -636,6 +382,9 @@ fun FilaResumenComandaAuditoria(
                     modifier = Modifier.padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
+                if (comanda.rutaComprobante.isNotBlank()) {
+                    BotonVerComprobante(comanda.rutaComprobante)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (platilloActual in listaPlatillos) {
                         Text(
