@@ -46,20 +46,33 @@ import com.example.yolipos.model.Comanda
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Edit
 @Composable
 fun TarjetaComanda(
     comanda: Comanda,
     alCambiarEstadoComanda: (String) -> Unit,
     alEliminarComanda: (Comanda) -> Unit,
+    alCobrar: (String, String) -> Unit = { _, _ -> },
+    cajaAbierta: Boolean = true,
+    alEditar: () -> Unit = {},
     modificadorVisual: Modifier = Modifier
 ) {
-    val esOrdenEntregada = (comanda.estadoComanda == "Entregado")
+    val esOrdenEntregada = comanda.estadoComanda in listOf("Entregado", "Cancelado")
     var estaExpandida by remember(comanda.identificadorComanda, comanda.estadoComanda) {
         mutableStateOf(!esOrdenEntregada)
     }
     var mostrarDialogoConfirmacionEliminar by remember { mutableStateOf(false) }
-
+    var mostrarAvisoEntrega by remember { mutableStateOf(false) }
+    val contexto = LocalContext.current
     val colorBotonEstado = when (comanda.estadoComanda) {
         "Pendiente" -> Color(0xFFE53935)      // Rojo intenso
         "En preparación" -> Color(0xFFFB8C00) // Naranja ámbar
@@ -94,24 +107,49 @@ fun TarjetaComanda(
         SimpleDateFormat("hh:mm a", Locale.getDefault())
     }
     val marcaTemporalTexto = formatoFechaHora.format(Date(comanda.fechaHoraRegistro))
-
+    // Reloj que actualiza la espera cada 30 segundos
+    val ahora by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val minutos = ((ahora - comanda.fechaHoraRegistro) / 60_000).coerceAtLeast(0)
+    val textoEspera = if (minutos < 60) "$minutos min" else "${minutos / 60} h ${minutos % 60} min"
     val listaDePlatillosSeparados = comanda.detallesEspecificos
         .split(";")
         .map { platilloTexto -> platilloTexto.trim() }
         .filter { platilloTexto -> platilloTexto.isNotBlank() }
+
+    if (mostrarAvisoEntrega) {
+        AlertDialog(
+            onDismissRequest = { mostrarAvisoEntrega = false },
+            title = { Text("Pedido sin cobrar") },
+            text = { Text("Este pedido sigue POR COBRAR. ¿Entregarlo de todos modos? Podrás cobrarlo después desde Entregados.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    mostrarAvisoEntrega = false
+                    alCambiarEstadoComanda("Entregado")
+                }) { Text("Entregar sin cobrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { mostrarAvisoEntrega = false }) { Text("Volver") }
+            }
+        )
+    }
 
     if (mostrarDialogoConfirmacionEliminar) {
         AlertDialog(
             onDismissRequest = { mostrarDialogoConfirmacionEliminar = false },
             title = {
                 Text(
-                    text = "Eliminar comanda",
+                    text = "Cancelar comanda",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "¿Seguro que deseas eliminar la comanda de ${comanda.nombreCliente}? También se descontará del corte de caja."
+                    text = "¿Cancelar la comanda de ${comanda.nombreCliente}? No sumará en el corte de caja."
                 )
             },
             confirmButton = {
@@ -125,7 +163,7 @@ fun TarjetaComanda(
                     )
                 ) {
                     Text(
-                        text = "Eliminar",
+                        text = "Sí, cancelar",
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -134,7 +172,7 @@ fun TarjetaComanda(
                 TextButton(
                     onClick = { mostrarDialogoConfirmacionEliminar = false }
                 ) {
-                    Text(text = "Cancelar")
+                    Text(text = "Volver")
                 }
             }
         )
@@ -210,7 +248,13 @@ fun TarjetaComanda(
                             )
                         }
 
-                        IconButton(
+                        if (comanda.estadoComanda != "Cancelado") {
+                            if (comanda.estadoComanda != "Entregado") {
+                                IconButton(onClick = alEditar) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Editar comanda")
+                                }
+                            }
+                            IconButton(
                             onClick = { mostrarDialogoConfirmacionEliminar = true }
                         ) {
                             Icon(
@@ -219,6 +263,7 @@ fun TarjetaComanda(
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
+                            }
 
                         if (esOrdenEntregada) {
                             Icon(
@@ -229,6 +274,108 @@ fun TarjetaComanda(
                         }
                     }
                 }
+            }
+            if (!esOrdenEntregada) {
+                Text(
+                    text = "⏱ Hace $textoEspera",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (minutos >= 15) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (comanda.fechaPago == 0L && comanda.estadoComanda != "Cancelado") {
+                var mostrarCobro by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "POR COBRAR",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(enabled = cajaAbierta, onClick = { mostrarCobro = true }) {
+                        Text(if (cajaAbierta) "Cobrar" else "Abre la caja")
+                    }
+                }
+                if (mostrarCobro) {
+                    var metodo by remember {
+                        mutableStateOf(if (comanda.metodoDePago == "Transferencia") "Transferencia" else "Efectivo")
+                    }
+                    var recibido by remember { mutableStateOf("") }
+                    var ruta by remember { mutableStateOf("") }
+                    val cambio = (recibido.toDoubleOrNull() ?: 0.0) - comanda.montoTotal
+
+                    AlertDialog(
+                        onDismissRequest = { mostrarCobro = false },
+                        title = { Text(String.format(Locale.US, "Cobrar $%.2f", comanda.montoTotal)) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GrupoChipsSeleccionUnica(
+                                    listaDeOpcionesDisponibles = listOf("Efectivo", "Transferencia"),
+                                    opcionSeleccionadaActual = metodo,
+                                    alSeleccionarNuevaOpcion = { metodo = it }
+                                )
+                                if (metodo == "Efectivo") {
+                                    OutlinedTextField(
+                                        value = recibido,
+                                        onValueChange = { recibido = it },
+                                        label = { Text("¿Con cuánto paga?") },
+                                        prefix = { Text("$") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                    )
+                                    GrupoChipsSeleccionUnica(
+                                        listaDeOpcionesDisponibles = listOf("Exacto", "$50", "$100", "$200", "$500"),
+                                        opcionSeleccionadaActual = "",
+                                        alSeleccionarNuevaOpcion = {
+                                            recibido = if (it == "Exacto") {
+                                                String.format(Locale.US, "%.2f", comanda.montoTotal)
+                                            } else it.removePrefix("$")
+                                        }
+                                    )
+                                    if (recibido.isNotBlank()) {
+                                        Text(
+                                            if (cambio >= 0) String.format(Locale.US, "Cambio: $%.2f", cambio)
+                                            else String.format(Locale.US, "Faltan: $%.2f", -cambio),
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (cambio >= 0) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                } else {
+                                    SelectorComprobante(ruta = ruta, alCambiar = { ruta = it })
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = metodo != "Efectivo" || recibido.isBlank() || cambio >= 0,
+                                onClick = {
+                                    val rutaFinal = if (metodo == "Transferencia") {
+                                        ruta.ifBlank { comanda.rutaComprobante }
+                                    } else ""
+                                    mostrarCobro = false
+                                    alCobrar(metodo, rutaFinal)
+                                }
+                            ) { Text("Confirmar cobro") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { mostrarCobro = false }) { Text("Cancelar") }
+                        }
+                    )
+                }
+            }
+
+            if (comanda.telefonoCliente.isNotBlank() && !esOrdenEntregada) {
+                TextButton(onClick = {
+                    val mensaje = if (comanda.estadoComanda == "Listo") {
+                        "¡Hola ${comanda.nombreCliente}! Tu pedido de Tortas Yoli ya está listo."
+                    } else {
+                        "¡Hola ${comanda.nombreCliente}! Recibimos tu pedido en Tortas Yoli y lo estamos preparando."
+                    }
+                    abrirWhatsApp(contexto, comanda.telefonoCliente, mensaje)
+                }) { Text("Avisar por WhatsApp") }
             }
 
             // Contenido desplegable: visible siempre en activas, o al tocar en entregadas
@@ -308,7 +455,15 @@ fun TarjetaComanda(
                                     "Listo" -> "Entregado"
                                     else -> "Entregado"
                                 }
-                                alCambiarEstadoComanda(nuevoEstado)
+                                if (nuevoEstado == "Entregado" && comanda.fechaPago == 0L) {
+                                    mostrarAvisoEntrega = true
+                                } else {
+                                    if (nuevoEstado == "Entregado" && comanda.fechaPago == 0L) {
+                                        mostrarAvisoEntrega = true
+                                    } else {
+                                        alCambiarEstadoComanda(nuevoEstado)
+                                    }
+                                }
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -362,4 +517,11 @@ fun PrevisualizacionTarjetaComanda() {
             alEliminarComanda = {}
         )
     }
+}
+
+private fun abrirWhatsApp(contexto: Context, telefono: String, mensaje: String) {
+    val digitos = telefono.filter { it.isDigit() }
+    val numero = if (digitos.length == 10) "52$digitos" else digitos
+    val uri = Uri.parse("https://wa.me/$numero?text=${Uri.encode(mensaje)}")
+    runCatching { contexto.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
 }
