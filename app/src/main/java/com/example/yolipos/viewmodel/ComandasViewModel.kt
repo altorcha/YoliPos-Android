@@ -39,13 +39,14 @@ class ComandasViewModel(
             val flujoComandas = when (filtroActual) {
                 "Activos" -> repositorioYoliPOS.obtenerTodasLasComandas()
                 "Entregados" -> repositorioYoliPOS.obtenerComandasPorEstado("Entregado")
+                "Cancelados" -> repositorioYoliPOS.obtenerComandasPorEstado("Cancelado")
                 else -> repositorioYoliPOS.obtenerComandasPorEstado(filtroActual)
             }
 
             flujoComandas.collect { listaObtenida ->
                 val listaFiltrada = if (filtroActual == "Activos") {
                     listaObtenida.filter { comandaActual ->
-                        comandaActual.estadoComanda != "Entregado"
+                        comandaActual.estadoComanda !in listOf("Entregado", "Cancelado")
                     }
                 } else {
                     listaObtenida
@@ -69,6 +70,11 @@ class ComandasViewModel(
             )
         }
     }
+
+    fun cobrarComanda(id: Long, metodo: String, ruta: String) {
+        viewModelScope.launch { repositorioYoliPOS.registrarPago(id, metodo, ruta) }
+    }
+
     fun eliminarComandaExistente(comandaAEliminar: Comanda) {
         viewModelScope.launch {
             repositorioYoliPOS.eliminarComanda(comandaAEliminar)
