@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import java.util.Calendar
 import com.example.yolipos.ui.components.tourTarget
 
-private fun rankingProductos(comandas: List<Comanda>): List<Pair<String, Int>> {
+internal fun rankingProductos(comandas: List<Comanda>): List<Pair<String, Int>> {
     val conteo = mutableMapOf<String, Int>()
     for (comanda in comandas) {
         for (parte in comanda.detallesEspecificos.split(";")) {
@@ -46,9 +46,9 @@ private fun rankingProductos(comandas: List<Comanda>): List<Pair<String, Int>> {
     }
     return conteo.entries.sortedByDescending { it.value }.map { it.key to it.value }
 }
-private fun dinero(monto: Double) = String.format(Locale.US, "$%.2f", monto)
+internal fun dinero(monto: Double) = String.format(Locale.US, "$%.2f", monto)
 
-private fun textoDiferencia(d: Double) = when {
+internal fun textoDiferencia(d: Double) = when {
     abs(d) < 0.01 -> "Caja cuadrada"
     d > 0 -> "Sobrante: ${dinero(d)}"
     else -> "Faltante: ${dinero(-d)}"
