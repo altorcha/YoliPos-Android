@@ -2,10 +2,8 @@ package com.example.yolipos.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -17,18 +15,18 @@ import androidx.compose.ui.unit.dp
 
  // Componente de interfaz que despliega una lista de opciones en forma de FilterChips
  // de selección múltiple, ideal para la personalización de ingredientes en el pedido.
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GrupoChipsSeleccionMultiple(
     listaDeOpcionesDisponibles: List<String>,
     listaDeOpcionesSeleccionadas: List<String>,
     alCambiarSeleccionDeOpcion: (String) -> Unit,
-    modificadorVisual: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    etiquetaDeOpcion: (String) -> String = { it },
 ) {
     FlowRow(
-        modifier = modificadorVisual.padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (opcionActual in listaDeOpcionesDisponibles) {
             val estaSeleccionadaLaOpcion = listaDeOpcionesSeleccionadas.contains(opcionActual)
@@ -37,14 +35,14 @@ fun GrupoChipsSeleccionMultiple(
                 onClick = { alCambiarSeleccionDeOpcion(opcionActual) },
                 label = {
                     Text(
-                        text = opcionActual,
-                        style = MaterialTheme.typography.bodyMedium
+                        text = etiquetaDeOpcion(opcionActual),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
             )
         }
     }
@@ -52,18 +50,18 @@ fun GrupoChipsSeleccionMultiple(
 
  // Componente de interfaz que despliega una lista de opciones en forma de FilterChips
  // de selección única y mutuamente excluyente (ej. Origen del pedido o Filtro de estado).
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GrupoChipsSeleccionUnica(
     listaDeOpcionesDisponibles: List<String>,
     opcionSeleccionadaActual: String,
     alSeleccionarNuevaOpcion: (String) -> Unit,
-    modificadorVisual: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    etiquetaDeOpcion: (String) -> String = { it },
 ) {
     FlowRow(
-        modifier = modificadorVisual.padding(vertical = 4.dp),
+        modifier = modifier.padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (opcionActual in listaDeOpcionesDisponibles) {
             val estaSeleccionadaLaOpcion = (opcionActual == opcionSeleccionadaActual)
@@ -72,14 +70,14 @@ fun GrupoChipsSeleccionUnica(
                 onClick = { alSeleccionarNuevaOpcion(opcionActual) },
                 label = {
                     Text(
-                        text = opcionActual,
-                        style = MaterialTheme.typography.bodyMedium
+                        text = etiquetaDeOpcion(opcionActual),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
             )
         }
     }
@@ -92,12 +90,12 @@ fun PrevisualizacionModificadorChips() {
         GrupoChipsSeleccionMultiple(
             listaDeOpcionesDisponibles = listOf("Sin cebolla", "Sin mayonesa", "Extra queso"),
             listaDeOpcionesSeleccionadas = listOf("Sin cebolla"),
-            alCambiarSeleccionDeOpcion = {}
+            alCambiarSeleccionDeOpcion = {},
         )
         GrupoChipsSeleccionUnica(
             listaDeOpcionesDisponibles = listOf("Mostrador", "WhatsApp"),
             opcionSeleccionadaActual = "Mostrador",
-            alSeleccionarNuevaOpcion = {}
+            alSeleccionarNuevaOpcion = {},
         )
     }
 }
