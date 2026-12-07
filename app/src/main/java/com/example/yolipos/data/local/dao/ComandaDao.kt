@@ -30,6 +30,9 @@ interface ComandaDao {
     @Query("UPDATE tabla_comandas SET estadoComanda = :nuevoEstado WHERE identificadorComanda = :identificadorComanda")
     suspend fun actualizarEstadoComanda(identificadorComanda: Long, nuevoEstado: String)
 
+    @Query("UPDATE tabla_comandas SET fechaPago = :fecha, metodoDePago = :metodo, rutaComprobante = :ruta WHERE identificadorComanda = :id")
+    suspend fun registrarPago(id: Long, metodo: String, fecha: Long, ruta: String)
+
     @Delete
     suspend fun eliminarComanda(comandaEntidad: ComandaEntidad)
 }
