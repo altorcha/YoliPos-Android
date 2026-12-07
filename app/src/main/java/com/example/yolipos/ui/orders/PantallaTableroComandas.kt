@@ -1,153 +1,182 @@
 package com.example.yolipos.ui.orders
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.yolipos.ui.components.GrupoChipsSeleccionUnica
 import com.example.yolipos.ui.components.TarjetaComanda
 import com.example.yolipos.util.notificarEstadoComanda
 import com.example.yolipos.viewmodel.ComandasViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import com.example.yolipos.model.Comanda
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import com.example.yolipos.ui.components.tourTarget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaTableroComandas(
     comandasViewModel: ComandasViewModel,
     alNavegarANuevaComanda: () -> Unit = {},
+    cajaAbierta: Boolean = true,
+    alAbrirAyuda: () -> Unit = {},
+    alEditarComanda: (Comanda) -> Unit = {},
     modificadorVisual: Modifier = Modifier
 ) {
-    val listaDeComandasActual by comandasViewModel.listaDeComandas.collectAsState()
-    val filtroEstadoActual by comandasViewModel.filtroEstadoSeleccionado
-    val estaCargandoInformacion by comandasViewModel.estaCargandoInformacion
-    val contextoActual = LocalContext.current
+    val comandas by comandasViewModel.listaDeComandas.collectAsState()
+    val filtro by comandasViewModel.filtroEstadoSeleccionado
+    val cargando by comandasViewModel.estaCargandoInformacion
+    val contexto = LocalContext.current
 
-    val opcionesDeFiltro = listOf("Activos", "Pendiente", "En preparación", "Listo", "Entregados")
+    var dia by rememberSaveable { mutableStateOf("Hoy") }
+    var mostrarCalendario by remember { mutableStateOf(false) }
+    val estadoFecha = rememberDatePickerState()
+
+    val pestanas = listOf("Activos", "Entregados", "Cancelados")
+    val esHistorial = filtro == "Entregados" || filtro == "Cancelados"
+
+    val formato = SimpleDateFormat("dd/MM/yyyy", Locale.US)
+    val diaBuscado = when (dia) {
+        "Hoy" -> formato.format(Date())
+        "Ayer" -> formato.format(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.time)
+        else -> dia
+    }
+    val visibles = if (!esHistorial) comandas.sortedBy { it.fechaHoraRegistro } else comandas
+        .filter { dia == "Todas" || formato.format(Date(it.fechaHoraRegistro)) == diaBuscado }
+        .sortedByDescending { it.fechaHoraRegistro }
+
+    if (mostrarCalendario) {
+        DatePickerDialog(
+            onDismissRequest = { mostrarCalendario = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    estadoFecha.selectedDateMillis?.let {
+                        // El calendario entrega la fecha en UTC
+                        val utc = SimpleDateFormat("dd/MM/yyyy", Locale.US)
+                        utc.timeZone = TimeZone.getTimeZone("UTC")
+                        dia = utc.format(Date(it))
+                    }
+                    mostrarCalendario = false
+                }) { Text("Consultar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { mostrarCalendario = false }) { Text("Cancelar") }
+            }
+        ) { DatePicker(state = estadoFecha) }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = "Tablero de Cocina",
-                        fontWeight = FontWeight.Bold
-                    )
+                title = { Text("Tablero de Cocina", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = alAbrirAyuda, modifier = Modifier.tourTarget("cocina_ayuda")) {
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Ver recorrido")
+                    }
                 },
                 windowInsets = WindowInsets(0.dp),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    IconButton(
-                        onClick = { comandasViewModel.cargarComandasSegunFiltro() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Actualizar lista de comandas"
-                        )
+                )
+            )
+        },
+        floatingActionButton = {
+            if (!esHistorial) {
+                ExtendedFloatingActionButton(
+                    modifier = Modifier.tourTarget("cocina_nueva"),
+                    onClick = alNavegarANuevaComanda,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nueva comanda") }
+                )
+            }
+        }
+    ) { relleno ->
+        Column(modificadorVisual.fillMaxSize().padding(relleno)) {
+            val indice = if (esHistorial) pestanas.indexOf(filtro) else 0
+            PrimaryTabRow(selectedTabIndex = indice, modifier = Modifier.tourTarget("cocina_pestanas")) {
+                pestanas.forEachIndexed { i, nombre ->
+                    Tab(
+                        selected = i == indice,
+                        onClick = { comandasViewModel.cambiarFiltroDeEstado(nombre) },
+                        text = { Text(nombre) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .tourTarget("cocina_filtros")
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (esHistorial) {
+                    val fechaElegida = dia !in listOf("Hoy", "Ayer", "Todas")
+                    ChipFiltro("Hoy", dia == "Hoy") { dia = "Hoy" }
+                    ChipFiltro("Ayer", dia == "Ayer") { dia = "Ayer" }
+                    FilterChip(
+                        selected = fechaElegida,
+                        onClick = { mostrarCalendario = true },
+                        label = { Text(if (fechaElegida) dia else "Fecha") },
+                        leadingIcon = {
+                            Icon(Icons.Default.DateRange, contentDescription = null, Modifier.size(16.dp))
+                        }
+                    )
+                    ChipFiltro("Todas", dia == "Todas") { dia = "Todas" }
+                } else {
+                    listOf("Activos", "Pendiente", "En preparación", "Listo").forEach { estado ->
+                        ChipFiltro(if (estado == "Activos") "Todos" else estado, filtro == estado) {
+                            comandasViewModel.cambiarFiltroDeEstado(estado)
+                        }
                     }
                 }
-            )
-        }
-    ) { valoresDeRelleno ->
-        Column(
-            modifier = modificadorVisual
-                .fillMaxSize()
-                .padding(valoresDeRelleno)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            Text(
-                text = "Filtrar por estado:",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            GrupoChipsSeleccionUnica(
-                listaDeOpcionesDisponibles = opcionesDeFiltro,
-                opcionSeleccionadaActual = filtroEstadoActual,
-                alSeleccionarNuevaOpcion = { nuevoEstadoSeleccionado ->
-                    comandasViewModel.cambiarFiltroDeEstado(nuevoEstadoSeleccionado)
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (estaCargandoInformacion) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else if (listaDeComandasActual.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No hay comandas en \"$filtroEstadoActual\".",
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            if (cargando) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            } else if (visibles.isEmpty()) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Text("No hay comandas en este filtro.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)
                 ) {
-                    items(
-                        items = listaDeComandasActual,
-                        key = { comandaActual -> comandaActual.identificadorComanda }
-                    ) { comandaActual ->
+                    items(visibles, key = { it.identificadorComanda }) { comanda ->
                         TarjetaComanda(
-                            comanda = comandaActual,
-                            alCambiarEstadoComanda = { nuevoEstadoOperativo ->
-                                comandasViewModel.cambiarEstadoDeComanda(
-                                    identificadorComanda = comandaActual.identificadorComanda,
-                                    nuevoEstadoOperativo = nuevoEstadoOperativo
-                                )
-                                notificarEstadoComanda(
-                                    context = contextoActual,
-                                    comanda = comandaActual.copy(estadoComanda = nuevoEstadoOperativo)
-                                )
+                            modificadorVisual = if (comanda === visibles.first()) Modifier.tourTarget("cocina_tarjeta") else Modifier,
+                            comanda = comanda,
+                            alEditar = { alEditarComanda(comanda) },
+                            cajaAbierta = cajaAbierta,
+                            alCobrar = { metodo, ruta ->
+                                comandasViewModel.cobrarComanda(comanda.identificadorComanda, metodo, ruta)
                             },
-                            alEliminarComanda = { comandaAEliminar ->
-                                comandasViewModel.eliminarComandaExistente(comandaAEliminar)
-                                notificarEstadoComanda(
-                                    context = contextoActual,
-                                    comanda = comandaAEliminar.copy(estadoComanda = "Entregado")
-                                )
+                            alCambiarEstadoComanda = { nuevo ->
+                                comandasViewModel.cambiarEstadoDeComanda(comanda.identificadorComanda, nuevo)
+                                notificarEstadoComanda(contexto, comanda.copy(estadoComanda = nuevo))
+                            },
+                            alEliminarComanda = {
+                                comandasViewModel.cambiarEstadoDeComanda(it.identificadorComanda, "Cancelado")
+                                notificarEstadoComanda(contexto, it.copy(estadoComanda = "Entregado"))
                             }
                         )
                     }
@@ -155,4 +184,9 @@ fun PantallaTableroComandas(
             }
         }
     }
+}
+
+@Composable
+private fun ChipFiltro(texto: String, seleccionado: Boolean, alPulsar: () -> Unit) {
+    FilterChip(selected = seleccionado, onClick = alPulsar, label = { Text(texto) })
 }
