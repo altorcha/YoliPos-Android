@@ -209,7 +209,34 @@ fun PantallaCierreDeCaja(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (pestana == 2) {
+                if (pestana == 0) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(filtro == "Hoy", { vm.consultarComandasDelDiaActual() }, { Text("Hoy") })
+                            FilterChip(filtro == "Ayer", { vm.consultarComandasDeAyer() }, { Text("Ayer") })
+                            FilterChip(
+                                selected = filtro == "Calendario",
+                                onClick = { calendario = true },
+                                label = { Text(if (filtro == "Calendario") etiqueta else "Fecha") },
+                                leadingIcon = { Icon(Icons.Default.DateRange, null, Modifier.size(16.dp)) }
+                            )
+                        }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("$vendidas ventas", style = MaterialTheme.typography.bodySmall)
+                                Text(dinero(total), fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                Text("Efectivo: ${dinero(efectivo)}")
+                                Text("Transferencia: ${dinero(transferencia)}")
+                                Text("Por cobrar: ${dinero(porCobrar)}", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    if (comandas.isEmpty()) item { Text("Sin comandas en este periodo.") }
+                    items(comandas, key = { it.identificadorComanda }) { FilaResumenComandaAuditoria(it) }
+                } else if (pestana == 2) {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Hoy", "7 días", "30 días").forEach { p ->
@@ -232,7 +259,7 @@ fun PantallaCierreDeCaja(
                         item { Text("Sin ventas en el periodo", fontWeight = FontWeight.Bold) }
                         item { Text(sinVentas.joinToString(", "), style = MaterialTheme.typography.bodySmall) }
                     }
-                } else if (pestana == 0) {
+                } else {
                     if (cortes.isEmpty()) item { Text("Aún no hay cortes guardados.") }
                     items(cortes, key = { it.id }) { corte ->
                         val diferencia = corte.contado - (corte.fondo + corte.efectivo)
