@@ -73,7 +73,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -87,14 +86,22 @@ import com.example.yolipos.viewmodel.PuntoDeVentaViewModel
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import com.example.yolipos.util.notificarEstadoComanda
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.draw.alpha
+import com.example.yolipos.ui.components.SelectorComprobante
+import com.example.yolipos.viewmodel.OPCIONES_MODIFICADORES
+import com.example.yolipos.viewmodel.etiquetaModificador
+import androidx.compose.material3.Switch
+import com.example.yolipos.ui.components.tourTarget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaPuntoDeVenta(
     puntoDeVentaViewModel: PuntoDeVentaViewModel,
     alConfirmarComandaExitosa: () -> Unit,
+    modificadorVisual: Modifier = Modifier,
     alRegresarACocina: () -> Unit = {},
-    modificadorVisual: Modifier = Modifier
+    cajaAbierta: Boolean = true
 ) {
     val listaDeProductosDisponibles by puntoDeVentaViewModel.listaDeProductosDisponibles.collectAsState()
     val categoriaSeleccionada by puntoDeVentaViewModel.categoriaSeleccionada
@@ -104,21 +111,33 @@ fun PantallaPuntoDeVenta(
     val origenDelPedidoSeleccionado by puntoDeVentaViewModel.origenDelPedidoSeleccionado
     val metodoDePagoSeleccionado by puntoDeVentaViewModel.metodoDePagoSeleccionado
     val contextoActual = LocalContext.current
+    val comandaEnEdicion by puntoDeVentaViewModel.comandaEnEdicion
+
+
+    var mostrarAdminMenu by remember { mutableStateOf(false) }
+    val todosLosProductos by puntoDeVentaViewModel.todosLosProductos.collectAsState(initial = emptyList())
+
+    if (mostrarAdminMenu) {
+        DialogoAdministrarMenu(
+            productos = todosLosProductos,
+            alGuardar = { puntoDeVentaViewModel.guardarProducto(it) },
+            alEliminar = { puntoDeVentaViewModel.eliminarProducto(it) },
+            alCerrar = { mostrarAdminMenu = false }
+        )
+    }
 
     var mostrarHojaDePedido by remember { mutableStateOf(false) }
     var montoPagadoClienteInput by remember { mutableStateOf("") }
     val estadoHojaInferior = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val listaDeCategorias = listOf("Todas", "Tortas", "Acompañamientos", "Bebidas")
+    val listaDeCategorias = (listOf("Todas", "Tortas", "Acompañamientos", "Bebidas") +
+            todosLosProductos.map { it.categoriaProducto }).distinct()
     val listaDeOrigenes = listOf("Mostrador", "WhatsApp")
     val listaDeMetodosDePago = listOf("Efectivo", "Transferencia")
-    val opcionesModificadoresDisponibles = listOf("Sin cebolla", "Sin mayonesa", "Sin aguacate", "Extra queso")
+    val opcionesModificadoresDisponibles = OPCIONES_MODIFICADORES.keys.toList()
     val denominacionesBilletes = listOf(50, 100, 200, 500)
 
-    var cantidadTotalArticulos = 0
-    for (elementoActual in listaDeElementosEnPedido) {
-        cantidadTotalArticulos += elementoActual.cantidadSolicitada
-    }
+    val cantidadTotalArticulos = listaDeElementosEnPedido.sumOf { it.cantidadSolicitada }
 
     val montoTotalOrden = puntoDeVentaViewModel.calcularMontoTotalDelPedido()
     val montoPagadoNumerico = montoPagadoClienteInput.toDoubleOrNull() ?: 0.0
@@ -152,6 +171,14 @@ fun PantallaPuntoDeVenta(
                         )
                     }
                 },
+                actions = {
+                    IconButton(
+                        onClick = { mostrarAdminMenu = true },
+                        modifier = Modifier.tourTarget("pos_menu")
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Administrar menú")
+                    }
+                },
                 windowInsets = WindowInsets(0.dp),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -166,6 +193,25 @@ fun PantallaPuntoDeVenta(
                 .fillMaxSize()
                 .padding(valoresDeRelleno)
         ) {
+            if (comandaEnEdicion != null) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Editando pedido de ${comandaEnEdicion?.nombreCliente}",
+                            Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        TextButton(onClick = {
+                            puntoDeVentaViewModel.limpiarFormularioDePedido()
+                            montoPagadoClienteInput = ""
+                        }) { Text("Cancelar") }
+                    }
+                }
+            }
+
             // Barra de búsqueda rápida de platillos
             OutlinedTextField(
                 value = textoBusquedaProducto,
@@ -196,12 +242,13 @@ fun PantallaPuntoDeVenta(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)
+                    .tourTarget("pos_busqueda")
             )
 
             // Barra horizontal desplazable de categorías
             LazyRow(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth().tourTarget("pos_categorias")
                     .padding(vertical = 6.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -250,12 +297,14 @@ fun PantallaPuntoDeVenta(
                         items = listaDeProductosDisponibles,
                         key = { productoActual -> productoActual.identificadorProducto }
                     ) { productoActual ->
-                        val elementoEnCarrito = listaDeElementosEnPedido.find { elementoBuscado ->
-                            elementoBuscado.producto.identificadorProducto == productoActual.identificadorProducto
-                        }
-                        val cantidadEnCarrito = elementoEnCarrito?.cantidadSolicitada ?: 0
+                        val cantidadEnCarrito = listaDeElementosEnPedido
+                            .filter { it.producto.identificadorProducto == productoActual.identificadorProducto }
+                            .sumOf { it.cantidadSolicitada }
 
                         TarjetaProductoCatalogo(
+                            modificadorVisual = if (productoActual == listaDeProductosDisponibles.first()) {
+                                Modifier.tourTarget("pos_producto")
+                            } else Modifier,
                             producto = productoActual,
                             cantidadSeleccionada = cantidadEnCarrito,
                             alSeleccionarProducto = {
@@ -319,6 +368,7 @@ fun PantallaPuntoDeVenta(
                     }
 
                     Button(
+                        modifier = Modifier.tourTarget("pos_orden"),
                         onClick = { mostrarHojaDePedido = true },
                         enabled = listaDeElementosEnPedido.isNotEmpty(),
                         shape = RoundedCornerShape(12.dp)
@@ -397,7 +447,7 @@ fun PantallaPuntoDeVenta(
                         // Lista compacta de productos en la orden
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (elementoActual in listaDeElementosEnPedido) {
-                                key(elementoActual.producto.identificadorProducto) {
+                                key(elementoActual.idLinea) {
                                     FilaElementoPedidoConModificadores(
                                         elementoPedido = elementoActual,
                                         opcionesModificadores = opcionesModificadoresDisponibles,
@@ -409,6 +459,12 @@ fun PantallaPuntoDeVenta(
                                         },
                                         alEliminarElementoCompleto = {
                                             puntoDeVentaViewModel.eliminarElementoDePedido(elementoActual)
+                                        },
+                                        alSepararUnidad = { puntoDeVentaViewModel.separarUnidad(elementoActual) },
+                                        alActualizarNota = { nota ->
+                                            puntoDeVentaViewModel.actualizarNotaDeElemento(
+                                                elementoActual.idLinea, nota
+                                            )
                                         },
                                         alActualizarModificadores = { textoModificadores ->
                                             puntoDeVentaViewModel.actualizarModificadoresDeElemento(
@@ -434,6 +490,21 @@ fun PantallaPuntoDeVenta(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (origenDelPedidoSeleccionado == "WhatsApp") {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = puntoDeVentaViewModel.telefonoCliente.value,
+                                onValueChange = {
+                                    puntoDeVentaViewModel.actualizarTelefono(it.filter { c -> c.isDigit() }.take(13))
+                                },
+                                label = { Text("Teléfono (10 dígitos)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -477,9 +548,27 @@ fun PantallaPuntoDeVenta(
                                 )
                             }
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (puntoDeVentaViewModel.yaPagado.value) "Pagado ahora" else "Por cobrar (se cobra después)",
+                                Modifier.weight(1f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Switch(
+                                enabled = comandaEnEdicion == null,
+                                checked = puntoDeVentaViewModel.yaPagado.value,
+                                onCheckedChange = { puntoDeVentaViewModel.actualizarYaPagado(it) }
+                            )
+                        }
+                        if (metodoDePagoSeleccionado == "Transferencia" && puntoDeVentaViewModel.yaPagado.value) {
+                            SelectorComprobante(
+                                ruta = puntoDeVentaViewModel.rutaComprobante.value,
+                                alCambiar = { puntoDeVentaViewModel.actualizarRutaComprobante(it) }
+                            )
+                        }
 
                         // Calculadora de cambio cuando se cobra en Efectivo
-                        if (metodoDePagoSeleccionado == "Efectivo") {
+                        if (metodoDePagoSeleccionado == "Efectivo" && puntoDeVentaViewModel.yaPagado.value) {
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Card(
@@ -597,18 +686,22 @@ fun PantallaPuntoDeVenta(
                                     }
                                 )
                             },
-                            enabled = listaDeElementosEnPedido.isNotEmpty(),
+                            enabled = listaDeElementosEnPedido.isNotEmpty() && cajaAbierta,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
                             Text(
-                                text = String.format(
+                                text = if (cajaAbierta) String.format(
                                     Locale.US,
-                                    "Confirmar Comanda • $%.2f",
+                                    when {
+                                        comandaEnEdicion != null -> "Guardar cambios • $%.2f"
+                                        puntoDeVentaViewModel.yaPagado.value -> "Confirmar Comanda • $%.2f"
+                                        else -> "Guardar por cobrar • $%.2f"
+                                    },
                                     montoTotalOrden
-                                ),
+                                ) else "Caja cerrada: abre un turno",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -647,6 +740,7 @@ fun TarjetaProductoCatalogo(
     Card(
         modifier = modificadorVisual
             .fillMaxWidth()
+            .alpha(if (producto.estaDisponible) 1f else 0.4f)
             .clickable { alSeleccionarProducto() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
@@ -699,7 +793,7 @@ fun TarjetaProductoCatalogo(
 
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = producto.categoriaProducto,
+                    text = if (producto.estaDisponible) producto.categoriaProducto else "AGOTADO",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.secondary
@@ -779,6 +873,8 @@ fun FilaElementoPedidoConModificadores(
     alIncrementar: () -> Unit,
     alDecrementar: () -> Unit,
     alEliminarElementoCompleto: () -> Unit,
+    alSepararUnidad: () -> Unit,
+    alActualizarNota: (String) -> Unit,
     alActualizarModificadores: (String) -> Unit,
     modificadorVisual: Modifier = Modifier
 ) {
@@ -815,7 +911,7 @@ fun FilaElementoPedidoConModificadores(
                         text = String.format(
                             Locale.US,
                             "$%.2f c/u",
-                            elementoPedido.producto.precioProducto
+                            elementoPedido.precioUnitario
                         ),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -853,6 +949,19 @@ fun FilaElementoPedidoConModificadores(
                 }
             }
 
+            if (elementoPedido.cantidadSolicitada > 1) {
+                TextButton(onClick = alSepararUnidad) {
+                    Text("Separar 1 con otras indicaciones")
+                }
+            }
+
+            OutlinedTextField(
+                value = elementoPedido.nota,
+                onValueChange = alActualizarNota,
+                label = { Text("Nota (opcional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             // Botón compacto para desplegar u ocultar los modificadores en Tortas
             if (elementoPedido.producto.categoriaProducto == "Tortas") {
                 Row(
@@ -899,11 +1008,14 @@ fun FilaElementoPedidoConModificadores(
                     GrupoChipsSeleccionMultiple(
                         listaDeOpcionesDisponibles = opcionesModificadores,
                         listaDeOpcionesSeleccionadas = listaModificadoresActivos,
+                        etiquetaDeOpcion = { etiquetaModificador(it) },
                         alCambiarSeleccionDeOpcion = { opcionPulsada ->
                             val listaActualizada = listaModificadoresActivos.toMutableList()
                             if (listaActualizada.contains(opcionPulsada)) {
                                 listaActualizada.remove(opcionPulsada)
                             } else {
+                                val ingrediente = opcionPulsada.substringAfter(" ")
+                                listaActualizada.removeAll { it.substringAfter(" ") == ingrediente }
                                 listaActualizada.add(opcionPulsada)
                             }
                             alActualizarModificadores(listaActualizada.joinToString(", "))
