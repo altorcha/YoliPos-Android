@@ -27,12 +27,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** Posiciones en pantalla de los elementos que el recorrido puede iluminar. */
 object TourObjetivos {
     val mapa: SnapshotStateMap<String, Rect> = mutableStateMapOf()
 }
 
-/** Marca un elemento como iluminable por el recorrido. */
 fun Modifier.tourTarget(id: String): Modifier = composed {
     DisposableEffect(id) { onDispose { TourObjetivos.mapa.remove(id) } }
     onGloballyPositioned { TourObjetivos.mapa[id] = it.boundsInRoot() }

@@ -134,9 +134,6 @@ class PuntoDeVentaViewModel(
         }
     }
 
-    /**
-     * Filtra por categoría y término de búsqueda, ordenando Tortas -> Acompañamientos -> Bebidas.
-     */
     private fun aplicarFiltrosYOrdenamiento() {
         val categoriaActual = _categoriaSeleccionada.value
         val consultaBusqueda = _textoBusquedaProducto.value.trim().lowercase()
@@ -335,9 +332,6 @@ class PuntoDeVentaViewModel(
         _metodoDePagoSeleccionado.value = "Efectivo"
     }
 
-    /**
-     * Precarga el menú inicial con los recursos locales de drawable si la tabla está vacía.
-     */
     fun precargarMenuInicialSiEstaVacio() {
         viewModelScope.launch {
             if (repositorioYoliPOS.contarProductos() == 0) {
